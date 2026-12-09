@@ -27,7 +27,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { SafetyAlertsBlock } from '@/components/SafetyAlertsBlock'
 import { RECIPE_CATEGORIES } from '@/data/recipes'
-import { useDeferredTabSwitch } from '@/hooks/useDeferredTabSwitch'
+import { useVisitedDeferredSwitch } from '@/hooks/useDeferredTabSwitch'
 import {
   calculateMix,
   calculateMotherLiquorDilution,
@@ -133,11 +133,13 @@ const CategoryScopedRecipeSelect = memo(function CategoryScopedRecipeSelect({
   // Sync scope when selectedRecipe changes externally (e.g. from RecipesView or GlassSearch)
   useEffect(() => {
     const inScope =
-      scope === 'FAV'
-        ? favoriteSet.has(selectedRecipe.id)
-        : scope === 'CUSTOM'
-          ? !!selectedRecipe.isCustom
-          : selectedRecipe.category === scope && !selectedRecipe.isCustom
+      scope === 'ALL'
+        ? true
+        : scope === 'FAV'
+          ? favoriteSet.has(selectedRecipe.id)
+          : scope === 'CUSTOM'
+            ? !!selectedRecipe.isCustom
+            : selectedRecipe.category === scope && !selectedRecipe.isCustom
     if (!inScope) {
       setScope(selectedRecipe.isCustom ? 'CUSTOM' : selectedRecipe.category)
     }
@@ -150,10 +152,12 @@ const CategoryScopedRecipeSelect = memo(function CategoryScopedRecipeSelect({
     for (const cat of RECIPE_CATEGORIES) {
       chips.push({ key: cat, label: CATEGORY_SHORT_LABELS[cat] ?? cat })
     }
+    chips.push({ key: 'ALL', label: `全部(${recipes.length})` })
     return chips
-  }, [favorites.length, hasCustom])
+  }, [favorites.length, hasCustom, recipes.length])
 
   const scopedRecipes = useMemo(() => {
+    if (scope === 'ALL') return recipes
     if (scope === 'FAV') return recipes.filter((r) => favoriteSet.has(r.id))
     if (scope === 'CUSTOM') return recipes.filter((r) => r.isCustom)
     return recipes.filter((r) => !r.isCustom && r.category === scope)
@@ -171,11 +175,13 @@ const CategoryScopedRecipeSelect = memo(function CategoryScopedRecipeSelect({
   const handleScopeClick = (nextScope: string) => {
     setScope(nextScope)
     const nextList =
-      nextScope === 'FAV'
-        ? recipes.filter((r) => favoriteSet.has(r.id))
-        : nextScope === 'CUSTOM'
-          ? recipes.filter((r) => r.isCustom)
-          : recipes.filter((r) => !r.isCustom && r.category === nextScope)
+      nextScope === 'ALL'
+        ? recipes
+        : nextScope === 'FAV'
+          ? recipes.filter((r) => favoriteSet.has(r.id))
+          : nextScope === 'CUSTOM'
+            ? recipes.filter((r) => r.isCustom)
+            : recipes.filter((r) => !r.isCustom && r.category === nextScope)
     if (nextList.length > 0 && !nextList.some((r) => r.id === selectedRecipe.id)) {
       onSelectRecipeId(nextList[0].id)
     }
@@ -1360,7 +1366,11 @@ export function CalculatorView({
   onOpenLabelDialog,
   onBrowseRecipes,
 }: CalculatorViewProps) {
-  const { rendered: renderedSubMode, isPending: isSubPending } = useDeferredTabSwitch(subMode, 240)
+  const {
+    rendered: renderedSubMode,
+    visited: visitedSubModes,
+    isPending: isSubPending,
+  } = useVisitedDeferredSwitch(subMode, 200)
 
   const selectedRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
@@ -1386,44 +1396,54 @@ export function CalculatorView({
       </div>
 
       <div className={`transition-opacity duration-150 ${isSubPending ? 'opacity-75' : 'opacity-100'}`}>
-        {renderedSubMode === 'preset' && (
-          <PresetCalculator
-            recipes={recipes}
-            favorites={favorites}
-            selectedRecipe={selectedRecipe}
-            onSelectRecipeId={onSelectRecipeId}
-            targetStr={targetStr}
-            onTargetStrChange={setTargetStr}
-            inputMode={inputMode}
-            onInputModeChange={setInputMode}
-            settings={settings}
-            isFav={favorites.includes(selectedRecipe.id)}
-            onToggleFavorite={onToggleFavorite}
-            onBrowseRecipes={onBrowseRecipes}
-            onOpenLabelDialog={onOpenLabelDialog}
-          />
+        {visitedSubModes.has('preset') && (
+          <div className={renderedSubMode === 'preset' ? '' : 'hidden'}>
+            <PresetCalculator
+              recipes={recipes}
+              favorites={favorites}
+              selectedRecipe={selectedRecipe}
+              onSelectRecipeId={onSelectRecipeId}
+              targetStr={targetStr}
+              onTargetStrChange={setTargetStr}
+              inputMode={inputMode}
+              onInputModeChange={setInputMode}
+              settings={settings}
+              isFav={favorites.includes(selectedRecipe.id)}
+              onToggleFavorite={onToggleFavorite}
+              onBrowseRecipes={onBrowseRecipes}
+              onOpenLabelDialog={onOpenLabelDialog}
+            />
+          </div>
         )}
 
-        {renderedSubMode === 'diy' && (
-          <DiyCalculator
-            settings={settings}
-            onSelectRecipeId={onSelectRecipeId}
-            onSaveCustomRecipe={onSaveCustomRecipe}
-            onOpenLabelDialog={onOpenLabelDialog}
-          />
+        {visitedSubModes.has('diy') && (
+          <div className={renderedSubMode === 'diy' ? '' : 'hidden'}>
+            <DiyCalculator
+              settings={settings}
+              onSelectRecipeId={onSelectRecipeId}
+              onSaveCustomRecipe={onSaveCustomRecipe}
+              onOpenLabelDialog={onOpenLabelDialog}
+            />
+          </div>
         )}
 
-        {renderedSubMode === 'mother' && <MotherLiquorCalculator settings={settings} />}
+        {visitedSubModes.has('mother') && (
+          <div className={renderedSubMode === 'mother' ? '' : 'hidden'}>
+            <MotherLiquorCalculator settings={settings} />
+          </div>
+        )}
 
-        {renderedSubMode === 'reverse' && (
-          <ReverseInventoryCalculator
-            recipes={recipes}
-            favorites={favorites}
-            selectedRecipe={selectedRecipe}
-            onSelectRecipeId={onSelectRecipeId}
-            bottleWeight={targetNum}
-            settings={settings}
-          />
+        {visitedSubModes.has('reverse') && (
+          <div className={renderedSubMode === 'reverse' ? '' : 'hidden'}>
+            <ReverseInventoryCalculator
+              recipes={recipes}
+              favorites={favorites}
+              selectedRecipe={selectedRecipe}
+              onSelectRecipeId={onSelectRecipeId}
+              bottleWeight={targetNum}
+              settings={settings}
+            />
+          </div>
         )}
       </div>
     </div>

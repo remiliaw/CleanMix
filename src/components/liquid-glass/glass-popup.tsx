@@ -113,7 +113,7 @@ function fitIn(g: { hx: number; hy: number; r: number }, ox: number, oy: number,
 
 const CSS = `
 ${TEMPO_CSS}
-${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inherits:false}`).join('\n')}
+${[...RIDE, '--glass-list-lit', '--glass-out'].map((name) => `@property ${name}{syntax:'*';inherits:false}`).join('\n')}
 [data-glass-popup]{isolation:isolate;overflow:visible!important;background:transparent}
 [data-glass-popup][data-glass-off]{background:rgb(255 255 255 / .86);border:1px solid rgb(0 0 0 / .1);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 :is(.dark,[data-theme=dark]) [data-glass-popup][data-glass-off]{background:rgb(23 23 23 / .86);border-color:rgb(255 255 255 / .14)}
@@ -127,7 +127,7 @@ ${[...RIDE, '--glass-list-lit'].map((name) => `@property ${name}{syntax:'*';inhe
 [data-glass-popup]:not([data-glass-off]) :is([role=listbox],[role=menu],[data-glass-list]){translate:var(--glass-ride-x,0px) var(--glass-ride-y,0px);scale:var(--glass-zoom,1);clip-path:var(--glass-clip,none);filter:var(--glass-list-lit,) var(--glass-soft,)}
 [data-glass-anchor][data-glass-morphing]>:not(canvas){filter:var(--glass-lit,) blur(var(--glass-label-blur,0px)) opacity(var(--glass-label,1))}
 [data-glass-hold]{position:absolute;width:0;height:0;opacity:1;pointer-events:none}
-[data-glass-card-shadow]{position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 20px 48px oklch(0 0 0 / .105),0 3px 10px oklch(0 0 0 / .045)}
+[data-glass-card-shadow]{contain:layout style;position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 20px 48px oklch(0 0 0 / .105),0 3px 10px oklch(0 0 0 / .045)}
 [data-glass-popup][data-glass-tone=dark]>[data-glass-card-shadow]{box-shadow:0 22px 55px oklch(0 0 0 / .34)}
 [data-glass-popup][data-glass-off]>[data-glass-card-shadow]{opacity:1!important}
 [data-glass-anchor][data-glass-label=in] :is([data-glass-char],svg){animation:glass-char var(--glass-letter-time,${LETTER.duration}s) var(--glass-letter-ease,ease-out) both;animation-delay:calc(var(--glass-at,0s) + var(--glass-c,0) * ${LETTER.gap}s)}
@@ -281,7 +281,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
 
   const isOpen = () => !!content && content.hasAttribute('data-open') && !content.hasAttribute('data-ending-style')
   // The closing popup leaves the moment the glass is back inside the trigger.
-  const release = () => holdEl?.getAnimations().forEach((a) => a.finish())
+  const release = () => {
+    if (content?.hasAttribute('data-ending-style')) holdEl?.getAnimations().forEach((a) => a.finish())
+  }
   // The list comes in once the panel is open, one option after another (`reveal` = seconds since
   // the first one started); closing fades them out together.
   let reveal = 0
@@ -321,22 +323,28 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const put = (name: string, value: string) => {
       if (st.getPropertyValue(name) !== value) st.setProperty(name, value)
     }
-    const items = content.querySelectorAll<HTMLElement>(ITEMS)
-    const count = items.length
-    // The last place in the queue (--glass-i), read once per opening: past it the list is all
-    // in, and the value stops changing. Every change of it restyles the whole list.
-    if (reveal === 0) lastPlace = -1
-    else if (lastPlace < 0 || count !== placed) {
+    // Read item indices once per opening (reset when reveal returns to 0) to avoid querying DOM every frame.
+    if (reveal === 0) {
+      lastPlace = -1
+      placed = -1
+    } else if (lastPlace < 0 || placed < 0) {
+      const items = content.querySelectorAll<HTMLElement>(ITEMS)
+      placed = items.length
       lastPlace = 0
-      placed = count
       for (const el of items) lastPlace = Math.max(lastPlace, parseFloat(el.style.getPropertyValue('--glass-i') || getComputedStyle(el).getPropertyValue('--glass-i')) || 0)
     }
     const fade = Math.max(TUNE.itemsFade, 0.01)
-    put('--glass-items', (lastPlace < 0 ? reveal : Math.min(reveal, Math.max(lastPlace, count) * TUNE.itemsGap + fade)).toFixed(3))
-    put('--glass-out', out.toFixed(3))
+    const count = Math.max(placed, 0)
+    const visibleCap = Math.min(Math.max(count, lastPlace), 8)
+    const arriving = !morphs && !grows && (!!goal || fixed !== undefined) && reveal < visibleCap * TUNE.itemsGap + TUNE.itemsFade
+    // Once the visible items have arrived and scrollbar unlocks, jump --glass-items to 99 so scrolled items are immediately opaque.
+    put('--glass-items', !arriving && goal && fixed === undefined ? '99' : (lastPlace < 0 ? reveal : Math.min(reveal, Math.max(lastPlace, count) * TUNE.itemsGap + fade)).toFixed(3))
+    const list = listOf()
+    const outTarget = (list ?? content).style
+    const outStr = out.toFixed(3)
+    if (outTarget.getPropertyValue('--glass-out') !== outStr) outTarget.setProperty('--glass-out', outStr)
     put('--glass-gap', String(TUNE.itemsGap))
     put('--glass-fade', String(fade))
-    const arriving = !morphs && !grows && (!!goal || fixed !== undefined) && reveal < count * TUNE.itemsGap + TUNE.itemsFade
     // Options rise into place: until they have, their offset must not count as scrollable overflow.
     if (arriving !== 'glassArriving' in content.dataset) {
       if (arriving) content.dataset.glassArriving = ''
@@ -356,9 +364,36 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   }
   let listEl: HTMLElement | null = null
   const listOf = () => (listEl?.isConnected && content?.contains(listEl) ? listEl : (listEl = content?.querySelector<HTMLElement>(LIST) ?? null))
+  let hostRectDirty = true
+  let panelRectDirty = true
+  let cachedHostRect: DOMRect | null = null
+  let cachedHostSize = { w: 0, h: 0, left: 0, top: 0 }
+  let cachedPanelRect: DOMRect | null = null
+  let cachedPanelEdge = { left: 0, top: 0 }
+  let cachedListBox: Box | null = null
   const panelRect = () => {
-    const c = content?.getBoundingClientRect()
-    return c && c.width > 2 && c.height > 2 ? c : null
+    if (!content) return null
+    if (panelRectDirty || !cachedPanelRect) {
+      const c = content.getBoundingClientRect()
+      cachedPanelRect = c && c.width > 2 && c.height > 2 ? c : null
+      cachedPanelEdge = { left: content.clientLeft, top: content.clientTop }
+      if (cachedPanelRect) {
+        const list = listOf()
+        cachedListBox = list
+          ? {
+              L: cachedPanelRect.left + cachedPanelEdge.left + list.offsetLeft,
+              T: cachedPanelRect.top + cachedPanelEdge.top + list.offsetTop,
+              W: list.offsetWidth,
+              H: list.offsetHeight,
+            }
+          : null
+        panelRectDirty = false
+      } else {
+        cachedListBox = null
+        panelRectDirty = true
+      }
+    }
+    return cachedPanelRect
   }
   /**
    * The reaction: a morphing surface has just gone back in, and its way in carries the control on.
@@ -491,10 +526,15 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // A pull moves the control (its box comes with it) and stretches it: the stretch is undone on
     // the canvas with the swell, and drawn here instead, so the glass is still a pill, as long
     // and as thin as the pull makes it, bending what really lies behind it.
-    const r = host.getBoundingClientRect()
+    if (hostRectDirty || !cachedHostRect || triggerView?.held || triggerView?.pulled) {
+      cachedHostRect = host.getBoundingClientRect()
+      cachedHostSize = { w: host.offsetWidth, h: host.offsetHeight, left: host.clientLeft, top: host.clientTop }
+      hostRectDirty = false
+    }
+    const r = cachedHostRect
     const sc = Math.max(0.5, Number(swScale.x.toFixed(4)))
     const stretch = { x: triggerView?.pulled?.sx ?? 1, y: triggerView?.pulled?.sy ?? 1 }
-    const a = sc === 1 && stretch.x === 1 && stretch.y === 1 ? r : new DOMRect(r.left + (r.width - host.offsetWidth) / 2, r.top + (r.height - host.offsetHeight) / 2, host.offsetWidth, host.offsetHeight)
+    const a = sc === 1 && stretch.x === 1 && stretch.y === 1 ? r : new DOMRect(r.left + (r.width - cachedHostSize.w) / 2, r.top + (r.height - cachedHostSize.h) / 2, cachedHostSize.w, cachedHostSize.h)
     if (a.width < 2 || a.height < 2) return null
     glowSmall = smallness(a.width, a.height)
     const sk = lerp(1, Math.min(PRESS_SCALE, maxScale()), clamp(swPress.x, -0.12, 1.15))
@@ -582,7 +622,6 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const cy = lerp(body.cy, c.top + c.height / 2, tall ? lead : follow) - way * MORPH.drop * (clamp(lead) - Math.min(drop.x, clamp(lead)))
       // Round all the way while it grows; the surface's own corners as it settles.
       const r = Math.min(lerp(Math.min(hx, hy), panelRadius, smooth(Math.min(MORPH.cornersFrom, 0.99), 1, clamp(calm.x))), hx, hy)
-      const list = listOf()
       // How far the surface sticks out of the control, as the stretch counts it: its shadow comes with it.
       out = smooth(0, 48, 2 * Math.max(hx - body.hx, hy - body.hy))
       // Two shapes laid over each other, with a clean edge where they meet; gooey only if asked for.
@@ -600,7 +639,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         // side by side: it takes the swing of each, as far as its text can stretch without showing it.
         zoomX: lerp(1, clamp(even * clamp(fx / even, 1 / MAX_STRETCH, MAX_STRETCH), 0.1, 1.5), clamp(MORPH.zoom)),
         zoomY: lerp(1, clamp(even * clamp(fy / even, 1 / MAX_STRETCH, MAX_STRETCH), 0.1, 1.5), clamp(MORPH.zoom)),
-        list: list && { L: c.left + content.clientLeft + list.offsetLeft, T: c.top + content.clientTop + list.offsetTop, W: list.offsetWidth, H: list.offsetHeight },
+        list: cachedListBox,
       }
     }
     // `opening: 'grow'`: one shape. The control's outline (as it is right now, swollen under the
@@ -628,11 +667,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const own = lerp(Math.min(body.hx, body.hy), Math.min(panelRadius, half), far)
       const round = Math.min(half, Math.max(own, 2 * MENU.round * half))
       const r = Math.min(half, lerp(own, round, 1 - smooth(MENU.roundFrom, Math.max(MENU.roundUntil, MENU.roundFrom + 0.01), far)))
-      const list = listOf()
       out = smooth(0, 48, 2 * Math.max(hx - body.hx, hy - body.hy))
       // The same shape as a blob of the control's, for what follows the surface: its light and its CSS shadow.
       blob = { x: cx - body.cx, y: cy - body.cy, hx, hy, r, k: 0.05, material: surfaceGlass() }
-      grown = { cx, cy, hx, hy, r, list: list && { L: c.left + content.clientLeft + list.offsetLeft, T: c.top + content.clientTop + list.offsetTop, W: list.offsetWidth, H: list.offsetHeight } }
+      grown = { cx, cy, hx, hy, r, list: cachedListBox }
     }
     const t = clamp(open.x)
     // The surface turns into the card as the neck lets go, and back before it forms again. A
@@ -668,7 +706,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           }
         : undefined
     // Borders, read here with the rest: after this, a frame only writes.
-    const edge = { hostLeft: host.clientLeft, hostTop: host.clientTop, left: content?.clientLeft ?? 0, top: content?.clientTop ?? 0 }
+    const edge = { hostLeft: cachedHostSize.left, hostTop: cachedHostSize.top, left: content ? cachedPanelEdge.left : 0, top: content ? cachedPanelEdge.top : 0 }
     // Once the surface's canvas has drawn, it carries the whole body: the control's own canvas rests.
     const onPanel = !!morph && panelDrawn && (t >= 0.004 || isOpen())
     // Where the two canvases meet: the control's box, on whole device pixels. One draws inside
@@ -932,6 +970,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
 
   const readColours = () => {
     if (!host || !engine) return
+    hostRectDirty = true
+    panelRectDirty = true
     const s = engine.resolveColor(surfaceColorOf(host.parentElement))
     surface = [s[0], s[1], s[2]]
     let light = 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2] > 0.5
@@ -957,13 +997,14 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     }
     lightTone = light
     const tone = light ? 'light' : 'dark'
+    const nextRadius = content ? parseFloat(getComputedStyle(content).borderTopLeftRadius) || 24 : panelRadius
+    const nextWidth = content && matchWidth ? `${host.offsetWidth}px` : ''
     if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone
     if (content) {
       if (content.dataset.glassTone !== tone) content.dataset.glassTone = tone
-      panelRadius = parseFloat(getComputedStyle(content).borderTopLeftRadius) || 24
+      panelRadius = nextRadius
       // The layout width, not --anchor-width: the surface is exactly as wide as its anchor.
-      const width = `${host.offsetWidth}px`
-      if (matchWidth && content.style.width !== width) content.style.width = width
+      if (matchWidth && content.style.width !== nextWidth) content.style.width = nextWidth
     }
   }
 
@@ -1037,11 +1078,10 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const soft = morphs && MORPH.closeSoft > 0.5
       if (!goal && rewind === null && rec.length > 1 && open.x > 0.004 && !soft) {
         // Skip the settled tail, where nothing visible is left to undo.
-        const shown = (content?.querySelectorAll(ITEMS).length ?? 0) * TUNE.itemsGap + TUNE.itemsFade
         let i = rec.length - 1
         // (A morph landed past the surface and came back: that swell is undone too, only its rest is skipped.)
         const rested = (f: (typeof rec)[number]) =>
-          morphs ? Math.abs(f.open - 1) < 0.012 && Math.abs(f.cross - 1) < 0.012 && f.calm > 0.95 && Math.abs(f.rc) < 0.01 && f.drop > 0.995 : f.open >= 0.995 && f.bridge <= 0.02 && f.reveal >= shown
+          morphs ? Math.abs(f.open - 1) < 0.012 && Math.abs(f.cross - 1) < 0.012 && f.calm > 0.95 && Math.abs(f.rc) < 0.01 && f.drop > 0.995 : f.open >= 0.995 && f.bridge <= 0.02
         while (i > 0 && rested(rec[i])) i--
         rewind = rec[Math.min(i + 1, rec.length - 1)].t
       }
@@ -1264,6 +1304,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const off = () => el.matches(":disabled, [aria-disabled='true']")
     const onDown = (ev: PointerEvent) => {
       if (off() || ev.button > 0 || HANDED_ON.has(ev)) return
+      hostRectDirty = true
       pressed = true
       light(ev.clientX, ev.clientY)
       dirty()
@@ -1352,15 +1393,21 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     el.addEventListener('pointerenter', onEnter)
     el.addEventListener('pointerleave', onLeave)
     const io = new IntersectionObserver(([entry]) => {
+      hostRectDirty = true
       view.visible = entry.isIntersecting
       dirty()
     })
     io.observe(el)
-    const ro = new ResizeObserver(dirty)
+    const ro = new ResizeObserver(() => {
+      hostRectDirty = true
+      dirty()
+    })
     ro.observe(el)
     // A scroll changes what lies behind, never the glass: colours and sizes are not read again.
     // (When it is the page that scrolls, the glass and what is behind it go by together.)
     const onScroll = (ev: Event) => {
+      hostRectDirty = true
+      panelRectDirty = true
       if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
       if (triggerView) triggerView.repaint = true
       if (panelView) panelView.repaint = true
@@ -1392,6 +1439,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       for (const p of pages) clearTimeout(p.timer)
       delete el.dataset.glassReady
       delete el.dataset.glassTone
+      cachedHostRect = null
+      hostRectDirty = true
       triggerView = null
       host = null
     }
@@ -1410,6 +1459,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     engine = e
     content = el
     holdEl = hold
+    listEl = null
+    cachedPanelRect = null
+    cachedListBox = null
+    panelRectDirty = true
+    lastPlace = -1
+    placed = -1
     const page = (panelPage = newPage())
     const view: GlassView = {
       canvas,
@@ -1517,19 +1572,25 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         // Something else in the style moved the surface (its positioner follows the control as
         // it swells): the glass is drawn where it is now, and nothing is read or uploaded again.
         if (records.some((r) => (r.oldValue ?? '').replace(own, '') !== now)) {
+          panelRectDirty = true
           if (triggerView) triggerView.repaint = true
           view.repaint = true
           e.wake()
         }
         return
       }
+      panelRectDirty = true
       if (isOpen()) view.visible = true
       dirty()
     })
     mo.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ['data-open', 'data-closed', 'data-ending-style', 'data-side', 'style'] })
-    const ro = new ResizeObserver(dirty)
+    const ro = new ResizeObserver(() => {
+      panelRectDirty = true
+      dirty()
+    })
     ro.observe(el)
     const io = new IntersectionObserver(([entry]) => {
+      panelRectDirty = true
       view.visible = entry.isIntersecting
       dirty()
     })
@@ -1551,6 +1612,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       panelDrawn = false
       content = null
       holdEl = null
+      listEl = null
+      cachedPanelRect = null
+      cachedListBox = null
+      panelRectDirty = true
+      lastPlace = -1
+      placed = -1
       dirty()
     }
   }

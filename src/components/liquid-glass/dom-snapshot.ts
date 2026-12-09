@@ -146,6 +146,7 @@ function drawFitted(ctx: CanvasRenderingContext2D, source: Drawable, sw: number,
 const svgCache = new WeakMap<Element, { key: string; image: HTMLImageElement }>()
 /** Set when this browser treats an SVG image as unreadable: icons are then left out. */
 let svgTaints = false
+let svgClean = false
 
 /**
  * Draws an inline SVG as an image. Colours that come from classes are inlined first.
@@ -178,8 +179,10 @@ function drawSvg(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, color: strin
     svgCache.set(svg, entry)
   }
   if (!isLoaded(entry.image, onStale)) return
-  if (isClean(entry.image)) ctx.drawImage(entry.image, box.x, box.y, box.w, box.h)
-  else svgTaints = true
+  if (svgClean || isClean(entry.image)) {
+    svgClean = true
+    ctx.drawImage(entry.image, box.x, box.y, box.w, box.h)
+  } else svgTaints = true
 }
 
 // ── Backgrounds: gradients and images ────────────────────────────────────────

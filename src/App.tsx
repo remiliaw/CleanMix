@@ -15,7 +15,7 @@ import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { useAuroraBackdropStyles } from '@/components/AuroraBackdrop'
 import { LabelGeneratorDialog } from '@/components/LabelGeneratorDialog'
 import { useCleanMixStore } from '@/hooks/useCleanMixStore'
-import { useDeferredTabSwitch } from '@/hooks/useDeferredTabSwitch'
+import { useVisitedDeferredSwitch } from '@/hooks/useDeferredTabSwitch'
 import { CalculatorView } from '@/views/CalculatorView'
 import { RecipesView } from '@/views/RecipesView'
 import { MaterialsView } from '@/views/MaterialsView'
@@ -44,7 +44,11 @@ export default function App() {
   const store = useCleanMixStore()
   const { outerStyle, gridStyle } = useAuroraBackdropStyles()
   const [activeTab, setActiveTab] = useState<MainTab>('calc')
-  const { rendered: renderedTab, isPending: isTabPending } = useDeferredTabSwitch(activeTab, 260)
+  const {
+    rendered: renderedTab,
+    visited: visitedTabs,
+    isPending: isTabPending,
+  } = useVisitedDeferredSwitch(activeTab, 240)
   const [calcSubMode, setCalcSubMode] = useState<CalcSubMode>('preset')
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('builtin-1')
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
@@ -182,45 +186,55 @@ export default function App() {
             isTabPending ? 'opacity-75' : 'opacity-100'
           }`}
         >
-          {renderedTab === 'calc' && (
-            <CalculatorView
-              recipes={store.allRecipes}
-              selectedRecipeId={selectedRecipeId}
-              onSelectRecipeId={setSelectedRecipeId}
-              subMode={calcSubMode}
-              onSubModeChange={setCalcSubMode}
-              settings={store.settings}
-              favorites={store.favorites}
-              onToggleFavorite={store.toggleFavorite}
-              onSaveCustomRecipe={store.addCustomRecipe}
-              onOpenLabelDialog={handleOpenLabelDialog}
-              onBrowseRecipes={handleBrowseRecipes}
-            />
+          {visitedTabs.has('calc') && (
+            <div className={renderedTab === 'calc' ? '' : 'hidden'}>
+              <CalculatorView
+                recipes={store.allRecipes}
+                selectedRecipeId={selectedRecipeId}
+                onSelectRecipeId={setSelectedRecipeId}
+                subMode={calcSubMode}
+                onSubModeChange={setCalcSubMode}
+                settings={store.settings}
+                favorites={store.favorites}
+                onToggleFavorite={store.toggleFavorite}
+                onSaveCustomRecipe={store.addCustomRecipe}
+                onOpenLabelDialog={handleOpenLabelDialog}
+                onBrowseRecipes={handleBrowseRecipes}
+              />
+            </div>
           )}
 
-          {renderedTab === 'recipes' && (
-            <RecipesView
-              recipes={store.allRecipes}
-              favorites={store.favorites}
-              trialWeight={store.trialWeight}
-              onTrialWeightChange={store.setTrialWeight}
-              settings={store.settings}
-              onToggleFavorite={store.toggleFavorite}
-              onDeleteCustomRecipe={handleDeleteCustomRecipe}
-              onUseRecipe={handleUseRecipeFromLibrary}
-            />
+          {visitedTabs.has('recipes') && (
+            <div className={renderedTab === 'recipes' ? '' : 'hidden'}>
+              <RecipesView
+                recipes={store.allRecipes}
+                favorites={store.favorites}
+                trialWeight={store.trialWeight}
+                onTrialWeightChange={store.setTrialWeight}
+                settings={store.settings}
+                onToggleFavorite={store.toggleFavorite}
+                onDeleteCustomRecipe={handleDeleteCustomRecipe}
+                onUseRecipe={handleUseRecipeFromLibrary}
+              />
+            </div>
           )}
 
-          {renderedTab === 'materials' && (
-            <MaterialsView
-              settings={store.settings}
-              onUpdateMaterial={store.updateMaterial}
-              onUpdateDropWeight={store.updateDropWeight}
-              onReset={store.resetMaterials}
-            />
+          {visitedTabs.has('materials') && (
+            <div className={renderedTab === 'materials' ? '' : 'hidden'}>
+              <MaterialsView
+                settings={store.settings}
+                onUpdateMaterial={store.updateMaterial}
+                onUpdateDropWeight={store.updateDropWeight}
+                onReset={store.resetMaterials}
+              />
+            </div>
           )}
 
-          {renderedTab === 'tips' && <TipsView />}
+          {visitedTabs.has('tips') && (
+            <div className={renderedTab === 'tips' ? '' : 'hidden'}>
+              <TipsView />
+            </div>
+          )}
         </main>
 
         {/* Floating bottom Liquid Glass navigation dock (data-glass-skip prevents found.pinned penalties) */}

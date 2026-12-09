@@ -145,6 +145,16 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
     let target: Box | null = null
     let active = false
     let pressed = false
+    let paintStale = true
+    let paintedKey = ''
+    let boxDirty = true
+    let rootBox = { left: 0, top: 0, width: 0, height: 0 }
+    const readRootBox = () => {
+      const b = root.getBoundingClientRect()
+      rootBox = { left: b.left, top: b.top, width: root.offsetWidth, height: root.offsetHeight }
+      boxDirty = false
+      return rootBox
+    }
     /** The one pointer a press follows: a second finger on the options changes nothing. */
     let finger = -1
     /** Whether the selection last changed by a key (an arrow): the lens is there at once then, as a key is pressed often. */
@@ -234,6 +244,8 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
     let wasTraveling = false
     const start = () => {
       if (active || !target) return
+      readRootBox()
+      paintStale = true
       place(target)
       active = true
     }
@@ -285,12 +297,15 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
         if (!moving && !pressed && !apart && !engine.lit(view)) stop()
         return moving
       },
-      lens: () => {
+      lens: (refresh) => {
         if (!active || !target) return null
         // Glass that appears apart from the selection grows out of the press, whole and already
         // clear: the open lens, scaled about its centre.
         const s = clamp(bud.x, 0, 1.15)
         if (s < 0.02) return null
+        if (refresh) paintStale = true
+        if (refresh || boxDirty || !rootBox.width) readRootBox()
+        const box = rootBox
         const p = clamp(press.x, -0.12, 1.15)
         const pc = clamp(press.x)
         const frost = 1 - pc
@@ -299,7 +314,6 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
         const tall = Math.max(target.h, mh.x)
         const padTop = Math.round(tall * 0.3 + 6)
         const padBottom = Math.round(tall * 1.1 + 8)
-        const box = root.getBoundingClientRect()
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
@@ -312,8 +326,8 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
         return {
           left: -padX,
           top: -padTop,
-          width: root.offsetWidth + 2 * padX,
-          height: root.offsetHeight + padTop + padBottom,
+          width: box.width + 2 * padX,
+          height: box.height + padTop + padBottom,
           unit,
           cx: padX + mx.x,
           cy: padTop + my.x,
@@ -334,12 +348,18 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
           edgeClear: 0,
           refraction: {
             paint: (back, front) => {
+              const key = `${back.canvas.width}:${back.canvas.height}:${padX}:${padTop}:${selectedColor}`
+              if (!paintStale && key === paintedKey) return false
+              paintStale = false
+              paintedKey = key
               back.translate(padX, padTop)
               front.translate(padX, padTop)
               paintOptions(back, front, root, selectedColor, through, () => {
+                paintStale = true
                 view.dirty = true
                 engine.wake()
               })
+              return true
             },
             refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
             magnify: 0.12 * pc,
@@ -354,7 +374,7 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
           reflection: {
             height: tall,
             paint: (around, reach) => {
-              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: root.offsetWidth + 2 * padX, height: root.offsetHeight + padTop + padBottom }, reach, {
+              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: box.width + 2 * padX, height: box.height + padTop + padBottom }, reach, {
                 skip: (el) => el === canvas || el.hasAttribute('data-glass-skip'),
                 onStale: () => {
                   view.dirty = true
@@ -388,6 +408,8 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       const el = hl?.parentElement
       if (!hl || !el) return null
       const a = root.getBoundingClientRect()
+      rootBox = { left: a.left, top: a.top, width: root.offsetWidth, height: root.offsetHeight }
+      boxDirty = false
       const b = el.getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
       const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
@@ -406,6 +428,7 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       return { x: b.left - a.left + w / 2, y: b.top - a.top + h / 2, w, h, r: r >= Math.min(w, h) / 2 - 0.5 ? null : r }
     }
     const sync = (slide: boolean) => {
+      paintStale = true
       const keepColor = selectedColor
       const old = target
       const next = measure()
@@ -546,7 +569,13 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       view.visible = entry.isIntersecting
     })
     io.observe(root)
+    const onScroll = () => {
+      boxDirty = true
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
     const ro = new ResizeObserver(() => {
+      paintStale = true
+      boxDirty = true
       if (!active) sync(false)
     })
     ro.observe(root)
@@ -557,6 +586,7 @@ export function GlassLens({ value, disabled = false }: GlassLensProps) {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
+      window.removeEventListener('scroll', onScroll)
       root.removeEventListener('pointerdown', onDown)
       root.removeEventListener('keydown', onKey, { capture: true })
       removeEventListener('pointermove', onMove)

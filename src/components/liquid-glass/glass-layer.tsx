@@ -585,6 +585,7 @@ export function GlassLayer({
     let pressed = false
     let hovered = false
     let ready = false
+    let pendingTone: string | null = null
     const page = {
       canvas: document.createElement('canvas'),
       ctx: null as CanvasRenderingContext2D | null,
@@ -783,7 +784,7 @@ export function GlassLayer({
             const tc: Rgb = t ? [t[0], t[1], t[2]] : luminance > 0.5 ? [1, 1, 1] : [0, 0, 0]
             // Light or dark glass: lets the host pick a readable text colour (data-[glass-tone=…]:).
             const tone = 0.2126 * tc[0] + 0.7152 * tc[1] + 0.0722 * tc[2] > 0.5 ? 'light' : 'dark'
-            if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone
+            pendingTone = host.dataset.glassTone !== tone ? tone : null
             darkGlass = tone === 'dark'
             color = [tc, tc]
             // An optional line just inside the rim.
@@ -796,11 +797,14 @@ export function GlassLayer({
             colorT = 1
             sampled = true
           } else {
-            // Read the host's own fill and border with the glass briefly lifted.
+            // Read the host's own fill and border with the glass briefly lifted (only needed once glassReady is set).
             const had = 'glassReady' in host.dataset
-            const transition = host.style.transition
-            host.style.transition = 'none'
-            if (had) delete host.dataset.glassReady
+            let transition = ''
+            if (had) {
+              transition = host.style.transition
+              host.style.transition = 'none'
+              delete host.dataset.glassReady
+            }
             const st = getComputedStyle(host)
             const fill = engine.resolveColor(st.backgroundColor)
             const bw = st.borderTopStyle === 'solid' ? parseFloat(st.borderTopWidth) || 0 : 0
@@ -809,8 +813,8 @@ export function GlassLayer({
             if (had) {
               host.dataset.glassReady = ''
               void getComputedStyle(host).backgroundColor
+              host.style.transition = transition
             }
-            host.style.transition = transition
             const next = mixRgb(surface, [fill[0], fill[1], fill[2]], fill[3])
             const nextBorder: Rgb | null = bw > 0 && bc[3] > 0.02 ? mixRgb(next, [bc[0], bc[1], bc[2]], bc[3]) : null
             unpaintable = cannot || (fill[3] < 0.02 && !nextBorder)
@@ -884,13 +888,13 @@ export function GlassLayer({
         const padTop = above + (roomX > 0 || roomY > 0 ? (GROW - ((Math.ceil(h) + above + padBottom) % GROW)) % GROW : 0)
         // Glass that grows sideways keeps its canvas's width to steps of GROW_WIDE: the rest of a step is spare room past its right edge.
         const spare = roomX > 0 && !fixedWidth ? (GROW_WIDE - ((Math.ceil(w) + 2 * padX) % GROW_WIDE)) % GROW_WIDE : 0
+        const rect = host.getBoundingClientRect()
         const origin = `${padX + w / 2}px ${padTop + h / 2}px`
         const undo = px === 1 && py === 1 ? '' : `${(1 / px).toFixed(6)} ${(1 / py).toFixed(6)}`
         if (undo !== unstretched || (undo && origin !== unstretchedAt)) {
           canvas.style.transformOrigin = unstretchedAt = origin
           canvas.style.scale = unstretched = undo
         }
-        const rect = host.getBoundingClientRect()
         const pc = clamp(press.x)
         const unit = sh / DESIGN_HEIGHT
         const bevel = lerp(DESIGN_HEIGHT * 0.42, 62, pc)
@@ -1164,6 +1168,10 @@ export function GlassLayer({
         }
       },
       drawn: () => {
+        if (pendingTone) {
+          host.dataset.glassTone = pendingTone
+          pendingTone = null
+        }
         if (ready) return
         ready = true
         host.dataset.glassReady = ''

@@ -1,27 +1,25 @@
 import { useMemo, type CSSProperties } from 'react'
-import { getAuroraGridDataUrl, getAuroraTileDataUrl } from '@/lib/auroraTile'
 
 /**
- * Returns non-fixed, repeat-y background styles backed by a one-time pre-rendered PNG data URL.
- * Zero fixed elements and zero multi-stop gradient/grid tiles during WebGL2 snapshots.
+ * Returns non-fixed, repeat-y background styles backed by pre-generated static PNG tiles.
+ * Short URLs (~35 bytes) avoid 150KB getComputedStyle strings and zero startup canvas cost during WebGL2 snapshots.
  */
 export function useAuroraBackdropStyles(): {
   outerStyle: CSSProperties
   gridStyle: CSSProperties
 } {
   return useMemo(() => {
-    const auroraUrl = getAuroraTileDataUrl()
-    const gridUrl = getAuroraGridDataUrl()
+    const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/CleanMix/'
     return {
       outerStyle: {
         backgroundColor: '#030914',
-        backgroundImage: auroraUrl ? `url("${auroraUrl}")` : undefined,
+        backgroundImage: `url("${base}aurora-tile.png")`,
         backgroundRepeat: 'repeat-y',
         backgroundPosition: 'top center',
         backgroundSize: '100% 960px',
       },
       gridStyle: {
-        backgroundImage: gridUrl ? `url("${gridUrl}")` : undefined,
+        backgroundImage: `url("${base}aurora-grid.png")`,
         backgroundRepeat: 'repeat-y',
         backgroundPosition: 'top center',
         backgroundSize: '460px 400px',

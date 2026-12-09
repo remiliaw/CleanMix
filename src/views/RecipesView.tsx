@@ -27,7 +27,8 @@ interface RecipesViewProps {
 }
 
 const TRIAL_PRESETS = [100, 250, 500, 1000] as const
-const BATCH_SIZE = 10
+const INITIAL_BATCH = 4
+const LOAD_BATCH = 6
 
 const BOOKMARK_ICON = <HugeiconsIcon icon={Bookmark02Icon} />
 const BOOKMARK_CHECK_ICON = <HugeiconsIcon icon={BookmarkCheck02Icon} />
@@ -187,7 +188,7 @@ export function RecipesView({
 }: RecipesViewProps) {
   const [activeCategory, setActiveCategory] = useState<string>('ALL')
   const [trialInput, setTrialInput] = useState<string>(String(trialWeight))
-  const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE)
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_BATCH)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   const effectiveTrialWeight = trialWeight > 0 ? trialWeight : 500
@@ -247,7 +248,7 @@ export function RecipesView({
   }, [recipes, favoriteSet, activeCategory])
 
   useEffect(() => {
-    setVisibleCount(BATCH_SIZE)
+    setVisibleCount(INITIAL_BATCH)
   }, [activeCategory])
 
   useEffect(() => {
@@ -256,7 +257,7 @@ export function RecipesView({
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((prev) => Math.min(filteredRecipes.length, prev + BATCH_SIZE))
+          setVisibleCount((prev) => Math.min(filteredRecipes.length, prev + LOAD_BATCH))
         }
       },
       { rootMargin: '400px 0px' },

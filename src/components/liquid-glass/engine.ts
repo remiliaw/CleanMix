@@ -242,6 +242,8 @@ export type GlassView = {
    * (GlassLayer does). The list is replaced only when the glass it names changes.
    */
   near?: Element[]
+  /** Continuously animating decoration: keeps the rAF loop alive without marking the whole engine busy. */
+  ambient?: boolean
 }
 
 export type GlassEngine = {
@@ -2390,7 +2392,7 @@ function createEngine(): GlassEngine | null {
     return (x1 - x0) * (y1 - y0) < SHOWN.most * devW * devH ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
   }
 
-  const draw = (v: GlassView, refresh: boolean, repaint: boolean, read?: GlassLens | null) => {
+  const draw = (v: GlassView, refresh: boolean, repaint: boolean, read?: GlassLens | null, postDraw?: (() => void)[]) => {
     const m = read !== undefined ? read : v.lens(refresh)
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
@@ -2399,24 +2401,13 @@ function createEngine(): GlassEngine | null {
       on.sent.length = 0
       return
     }
-    // The canvas's box is written only when it changes.
     const box = `${m.left}|${m.top}|${m.width}|${m.height}`
-    if (box !== on.box) {
-      on.box = box
-      const st = v.canvas.style
-      st.left = `${m.left}px`
-      st.top = `${m.top}px`
-      st.width = `${m.width}px`
-      st.height = `${m.height}px`
-    }
+    const boxChanged = box !== on.box
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
-    if (v.canvas.width !== devW || v.canvas.height !== devH) {
-      v.canvas.width = devW
-      v.canvas.height = devH
-      on.sent.length = 0
-    }
+    const resized = v.canvas.width !== devW || v.canvas.height !== devH
+    if (resized) on.sent.length = 0
 
     // Nothing is asked of the GPU until this frame is known to differ from the one on the canvas:
     // the layers are painted here, on plain 2D canvases, and put into their textures at the end.
@@ -2686,8 +2677,20 @@ function createEngine(): GlassEngine | null {
       set(NEAR_PAIR[i], near![i * NEAR_VALUES + NEAR_VALUES - 2], near![i * NEAR_VALUES + NEAR_VALUES - 1])
     }
     // The same layers and the same uniforms as the frame on the canvas: nothing to draw.
-    if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) return
+    if (!boxChanged && !resized && fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) return
     on.sent = sent.slice()
+    if (boxChanged) {
+      on.box = box
+      const st = v.canvas.style
+      st.left = `${m.left}px`
+      st.top = `${m.top}px`
+      st.width = `${m.width}px`
+      st.height = `${m.height}px`
+    }
+    if (resized) {
+      v.canvas.width = devW
+      v.canvas.height = devH
+    }
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
     if (glCanvas.width < devW || glCanvas.height < devH) {
       glCanvas.width = Math.max(glCanvas.width, devW)
@@ -2745,7 +2748,9 @@ function createEngine(): GlassEngine | null {
       gl.disable(gl.SCISSOR_TEST)
       v.ctx.drawImage(glCanvas, only.x, glCanvas.height - devH + only.y, only.w, only.h, only.x, only.y, only.w, only.h)
     } else v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
-    v.drawn?.()
+    if (postDraw) {
+      if (v.drawn) postDraw.push(() => v.drawn?.())
+    } else v.drawn?.()
   }
 
   /** Motion handed over from outside (see `drive` on GlassEngine): stepped first on every frame, until it rests. */
@@ -2790,9 +2795,10 @@ function createEngine(): GlassEngine | null {
     const relight = pointer.moved || pointer.mix !== before
     pointer.moved = false
     let running = pointer.mix !== target
-    busy = ranLast || running
+    let activeMotion = running
+    busy = ranLast || activeMotion
     // Motion from outside the engine first: the glass it moves is measured and drawn after it, on this frame.
-    if (stepDrivers(dt)) running = busy = true
+    if (stepDrivers(dt)) running = activeMotion = busy = true
     // Buttons melt into each other (COHESION): they are drawn after the rest, once every one has
     // been measured, so each melts into the others as they are on this frame.
     const melting = COHESION.on
@@ -2803,10 +2809,12 @@ function createEngine(): GlassEngine | null {
       }
       nears.clear()
     }
+    const plain: { v: GlassView; refresh: boolean; repaint: boolean }[] = []
     const due: { v: GlassView; refresh: boolean; repaint: boolean }[] = []
     let regroup = meltsChanged
     meltsChanged = false
     for (const v of views) {
+      if (v.ambient) continue
       const stepped = v.step(dt, still)
       // After the view's own springs: its `grow` is this frame's.
       const pulled = stepPull(v, dt, still)
@@ -2815,7 +2823,9 @@ function createEngine(): GlassEngine | null {
       const lit = stepLight(v, dt, still)
       const flashing = stepFlash(v, dt, still)
       const glowing = lit || flashing
-      if (moving || glowing) running = busy = true
+      if (moving || glowing) {
+        running = activeMotion = busy = true
+      }
       const melts = melting && v.button === true
       if (melts && v.visible !== shownButtons.has(v)) regroup = true
       if (!v.visible) continue
@@ -2826,30 +2836,64 @@ function createEngine(): GlassEngine | null {
         v.repaint = false
         // Only the light moved: the layers are as they were, so they are not painted again.
         if (melts) due.push({ v, refresh, repaint: moving || refresh || again })
-        else draw(v, refresh, moving || refresh || again)
+        else plain.push({ v, refresh, repaint: moving || refresh || again })
       }
     }
+    for (const v of views) {
+      if (!v.ambient) continue
+      if (activeMotion) {
+        if (v.visible && !still) running = true
+        continue
+      }
+      const stepped = v.step(dt, still)
+      const pulled = stepPull(v, dt, still)
+      const moving = stepped || pulled
+      const lit = stepLight(v, dt, still)
+      const flashing = stepFlash(v, dt, still)
+      const glowing = lit || flashing
+      if (moving || glowing) running = true
+      if (pulled || glowing) activeMotion = busy = true
+      if (!v.visible) continue
+      const again = v.repaint === true
+      if (moving || glowing || v.dirty || again || relight) {
+        const refresh = v.dirty
+        v.dirty = false
+        v.repaint = false
+        plain.push({ v, refresh, repaint: moving || refresh || again })
+      }
+    }
+    const lensOf = new Map<GlassView, GlassLens | null>()
+    const postDraw: (() => void)[] = []
+    // Phase 1: Read all lenses before any canvas/style writes so DOM layout stays clean across views.
+    for (const p of plain) lensOf.set(p.v, p.v.lens(p.refresh))
+    let cohered: { changed: Set<GlassView>; regrouped: Set<GlassView> } | null = null
     if (melting && (due.length || regroup)) {
-      const lensOf = new Map<GlassView, GlassLens | null>()
       for (const d of due) lensOf.set(d.v, d.v.lens(d.refresh))
-      const { changed, regrouped } = cohere(lensOf)
+      cohered = cohere(lensOf)
+    }
+    // Phase 2: Draw all views without interleaved DOM attribute mutations.
+    for (const p of plain) draw(p.v, p.refresh, p.repaint, lensOf.get(p.v), postDraw)
+    if (cohered) {
+      const { changed, regrouped } = cohered
       // A button whose neighbours moved is drawn again too; one that melts into other glass now (or
       // no longer) paints what lies behind it again, leaving that glass out (or taking it back in).
-      for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v))
-      for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v))
+      for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), postDraw)
+      for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v), postDraw)
     }
+    // Phase 3: Commit DOM ready/tone flags after all reads and draws complete.
+    for (const fn of postDraw) fn()
     // A view may have woken the engine during this frame (a popup that has just gone back in
     // does): the next frame is then already asked for, and asking again would start a second
     // loop beside this one, for as long as anything on the page moves.
     // A draw found the pointer on (or off) some glass: its light starts on the next frame.
-    if (relit) running = true
+    if (relit) running = activeMotion = true
     relit = false
     // Pictures of the surroundings that waited while something moved or was lit (or were taken
     // then, having waited as long as they may) are taken once all is still, at once: the glass
     // that takes one is drawn again on the next frame.
-    if (running) for (const a of pictured) a.busy = true
+    if (activeMotion) for (const a of pictured) a.busy = true
     pictured.length = 0
-    ranLast = running
+    ranLast = activeMotion
     if (running) wake()
     else {
       if (!raf) last = 0

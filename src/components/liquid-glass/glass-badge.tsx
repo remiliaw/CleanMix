@@ -41,11 +41,16 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
     let still = false
     let rate = 1
     let hovered = false
+    let boxDirty = true
+    let box = { left: 0, top: 0, right: 0, bottom: 0 }
     const snap = { canvas: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
 
     const measure = () => {
       w = host.offsetWidth
       h = host.offsetHeight
+      const r = host.getBoundingClientRect()
+      box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      boxDirty = false
       const s = engine.resolveColor(surfaceColorOf(host.parentElement))
       surface = [s[0], s[1], s[2]]
       const had = 'glassReady' in host.dataset
@@ -65,6 +70,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       ctx,
       dirty: true,
       visible: false,
+      ambient: true,
       step: (dt, reduced) => {
         still = reduced
         if (reduced || !view.visible) return false
@@ -74,11 +80,15 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       },
       lens: (refresh) => {
         if (refresh || !w) measure()
+        else if (boxDirty) {
+          const r = host.getBoundingClientRect()
+          box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+          boxDirty = false
+        }
         if (w < 2 || h < 2) return null
         const padX = 6
         const padTop = 8
         const padBottom = Math.round(h * 0.9 + 6)
-        const box = host.getBoundingClientRect()
         return {
           left: -padX,
           top: -padTop,
@@ -112,8 +122,10 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 snap.at = now
                 const sw = Math.max(1, Math.round(W / 4))
                 const sh = Math.max(1, Math.round(H / 4))
-                snap.small.width = sw
-                snap.small.height = sh
+                if (snap.small.width !== sw || snap.small.height !== sh) {
+                  snap.small.width = sw
+                  snap.small.height = sh
+                }
                 const sc = snap.small.getContext('2d')
                 if (sc) {
                   sc.setTransform(dpr / 4, 0, 0, dpr / 4, (padX * dpr) / 4, (padTop * dpr) / 4)
@@ -203,7 +215,14 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       dirty()
     })
     io.observe(host)
-    const ro = new ResizeObserver(dirty)
+    const onScroll = () => {
+      boxDirty = true
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    const ro = new ResizeObserver(() => {
+      boxDirty = true
+      dirty()
+    })
     ro.observe(host)
     const parent = host.offsetParent
     if (parent) ro.observe(parent)
@@ -221,6 +240,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
+      window.removeEventListener('scroll', onScroll)
       parent?.removeEventListener('pointerenter', enter)
       parent?.removeEventListener('pointerleave', leave)
       delete host.dataset.glassReady
