@@ -27,6 +27,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { SafetyAlertsBlock } from '@/components/SafetyAlertsBlock'
 import { RECIPE_CATEGORIES } from '@/data/recipes'
+import { useDeferredTabSwitch } from '@/hooks/useDeferredTabSwitch'
 import {
   calculateMix,
   calculateMotherLiquorDilution,
@@ -66,6 +67,17 @@ const DILUTION_PRESETS = [
   { n: 60, label: '1:60 拖地' },
 ] as const
 
+const CATEGORY_SHORT_LABELS: Record<string, string> = {
+  数码电子与光学屏幕清洁: '数码屏幕',
+  厨房重油与厨电清洁: '厨房重油',
+  '客厅、卧室与全屋家居清洁': '客厅全屋',
+  '衣物、鞋包与织物去渍': '衣物鞋包',
+  '日常除胶、除墨与顽固痕迹': '除胶除墨',
+  卫浴与个人生活用品清洁: '卫浴个护',
+  家用私家车与骑行洗护: '汽车骑行',
+  '万能储备母液与户外/运动/宠物': '母液户外',
+}
+
 const CALC_MODE_OPTIONS = [
   { value: 'preset' as const, label: '一键配比' },
   { value: 'diy' as const, label: '自由DIY' },
@@ -93,6 +105,117 @@ const BOOKMARK_CHECK_ICON = <HugeiconsIcon icon={BookmarkCheck02Icon} />
 
 const SELECT_TRUNCATE_CLASS =
   'w-full [&_button]:gap-2 [&_button>span]:min-w-0 [&_button>span]:truncate [&_button>span]:text-left'
+
+/**
+ * Category-scoped recipe selector: narrows GlassSelect down to 4-9 items per scene
+ * so GlassPopup's staggered item entrance finishes in ~0.4-0.6s instead of 3.2s.
+ */
+const CategoryScopedRecipeSelect = memo(function CategoryScopedRecipeSelect({
+  label,
+  recipes,
+  favorites,
+  selectedRecipe,
+  onSelectRecipeId,
+}: {
+  label: string
+  recipes: Recipe[]
+  favorites: string[]
+  selectedRecipe: Recipe
+  onSelectRecipeId: (id: string) => void
+}) {
+  const [scope, setScope] = useState<string>(() =>
+    selectedRecipe.isCustom ? 'CUSTOM' : selectedRecipe.category,
+  )
+
+  const favoriteSet = useMemo(() => new Set(favorites), [favorites])
+  const hasCustom = useMemo(() => recipes.some((r) => r.isCustom), [recipes])
+
+  // Sync scope when selectedRecipe changes externally (e.g. from RecipesView or GlassSearch)
+  useEffect(() => {
+    const inScope =
+      scope === 'FAV'
+        ? favoriteSet.has(selectedRecipe.id)
+        : scope === 'CUSTOM'
+          ? !!selectedRecipe.isCustom
+          : selectedRecipe.category === scope && !selectedRecipe.isCustom
+    if (!inScope) {
+      setScope(selectedRecipe.isCustom ? 'CUSTOM' : selectedRecipe.category)
+    }
+  }, [selectedRecipe, scope, favoriteSet])
+
+  const scopeChips = useMemo(() => {
+    const chips: { key: string; label: string }[] = []
+    if (favorites.length > 0) chips.push({ key: 'FAV', label: `收藏(${favorites.length})` })
+    if (hasCustom) chips.push({ key: 'CUSTOM', label: '我的DIY' })
+    for (const cat of RECIPE_CATEGORIES) {
+      chips.push({ key: cat, label: CATEGORY_SHORT_LABELS[cat] ?? cat })
+    }
+    return chips
+  }, [favorites.length, hasCustom])
+
+  const scopedRecipes = useMemo(() => {
+    if (scope === 'FAV') return recipes.filter((r) => favoriteSet.has(r.id))
+    if (scope === 'CUSTOM') return recipes.filter((r) => r.isCustom)
+    return recipes.filter((r) => !r.isCustom && r.category === scope)
+  }, [recipes, favoriteSet, scope])
+
+  const options = useMemo(
+    () =>
+      scopedRecipes.map((r) => ({
+        value: r.id,
+        label: `${r.isCustom ? '★ ' : `#${r.index} `}${r.name}`,
+      })),
+    [scopedRecipes],
+  )
+
+  const handleScopeClick = (nextScope: string) => {
+    setScope(nextScope)
+    const nextList =
+      nextScope === 'FAV'
+        ? recipes.filter((r) => favoriteSet.has(r.id))
+        : nextScope === 'CUSTOM'
+          ? recipes.filter((r) => r.isCustom)
+          : recipes.filter((r) => !r.isCustom && r.category === nextScope)
+    if (nextList.length > 0 && !nextList.some((r) => r.id === selectedRecipe.id)) {
+      onSelectRecipeId(nextList[0].id)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="cleanmix-scroll flex gap-1.5 overflow-x-auto pb-0.5">
+        {scopeChips.map((chip) => {
+          const active = scope === chip.key
+          return (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => handleScopeClick(chip.key)}
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                active
+                  ? 'bg-cyan-400/25 text-cyan-100 ring-1 ring-cyan-400/50'
+                  : 'bg-white/7 text-slate-300 hover:bg-white/14'
+              }`}
+            >
+              {chip.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <GlassSelect
+        label={label}
+        placeholder="选择一个配方"
+        className={SELECT_TRUNCATE_CLASS}
+        value={selectedRecipe.id}
+        onValueChange={(val) => {
+          if (val) onSelectRecipeId(val)
+        }}
+        options={options}
+      />
+    </div>
+  )
+})
 
 const MixBreakdownPanel = memo(function MixBreakdownPanel({
   mix,
@@ -367,8 +490,9 @@ const MixingGuideCard = memo(function MixingGuideCard({
 })
 
 const PresetCalculator = memo(function PresetCalculator({
+  recipes,
+  favorites,
   selectedRecipe,
-  recipeSelectOptions,
   onSelectRecipeId,
   targetStr,
   onTargetStrChange,
@@ -380,8 +504,9 @@ const PresetCalculator = memo(function PresetCalculator({
   onBrowseRecipes,
   onOpenLabelDialog,
 }: {
+  recipes: Recipe[]
+  favorites: string[]
   selectedRecipe: Recipe
-  recipeSelectOptions: { value: string; label: string }[]
   onSelectRecipeId: (id: string) => void
   targetStr: string
   onTargetStrChange: (val: string) => void
@@ -439,15 +564,12 @@ const PresetCalculator = memo(function PresetCalculator({
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
-        <GlassSelect
+        <CategoryScopedRecipeSelect
           label="选择居家清洁用途"
-          placeholder="选择一个配方"
-          className={SELECT_TRUNCATE_CLASS}
-          value={selectedRecipe.id}
-          onValueChange={(val) => {
-            if (val) onSelectRecipeId(val)
-          }}
-          options={recipeSelectOptions}
+          recipes={recipes}
+          favorites={favorites}
+          selectedRecipe={selectedRecipe}
+          onSelectRecipeId={onSelectRecipeId}
         />
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -511,10 +633,11 @@ const PresetCalculator = memo(function PresetCalculator({
 
         <GlassInput
           size="md"
+          material="tinted"
           type="number"
           min="1"
           step="1"
-          className="w-full"
+          className="w-full bg-slate-950/75 text-white"
           value={targetStr}
           onValueChange={onTargetStrChange}
           clearLabel="清空容量"
@@ -675,10 +798,11 @@ const DiyCalculator = memo(function DiyCalculator({
 
         <GlassInput
           size="md"
+          material="tinted"
           type="number"
           min="1"
           step="1"
-          className="w-full"
+          className="w-full bg-slate-950/75 text-white"
           value={diyTargetStr}
           onValueChange={setDiyTargetStr}
           clearLabel="清空容量"
@@ -725,12 +849,13 @@ const DiyCalculator = memo(function DiyCalculator({
             <span className="text-[11px] text-slate-400">手动精确输入 MMB %</span>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="0"
               max="100"
               step="0.5"
               clearable={false}
-              className="w-28"
+              className="w-28 bg-slate-950/75 text-white"
               value={String(diyMmbPct)}
               onValueChange={(v) => {
                 const n = Number.parseFloat(v)
@@ -756,12 +881,13 @@ const DiyCalculator = memo(function DiyCalculator({
             <span className="text-[11px] text-slate-400">手动精确输入 XL-70 %</span>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="0"
               max="100"
               step="0.1"
               clearable={false}
-              className="w-28"
+              className="w-28 bg-slate-950/75 text-white"
               value={String(diyXl70Pct)}
               onValueChange={(v) => {
                 const n = Number.parseFloat(v)
@@ -834,8 +960,9 @@ const DiyCalculator = memo(function DiyCalculator({
               <label className="text-xs font-medium text-white/80">配方名称</label>
               <GlassInput
                 size="md"
+                material="tinted"
                 required
-                className="w-full"
+                className="w-full bg-slate-950/75 text-white"
                 value={customName}
                 onValueChange={setCustomName}
                 placeholder="例如：阳台玻璃门日常去印喷雾"
@@ -843,7 +970,7 @@ const DiyCalculator = memo(function DiyCalculator({
             </div>
             <GlassSelect
               label="所属生活场景"
-              className="w-full"
+              className={SELECT_TRUNCATE_CLASS}
               value={customCategory}
               onValueChange={(v) => {
                 if (v) setCustomCategory(v)
@@ -854,7 +981,8 @@ const DiyCalculator = memo(function DiyCalculator({
               <label className="text-xs font-medium text-white/80">针对污渍（可选）</label>
               <GlassInput
                 size="sm"
-                className="w-full"
+                material="tinted"
+                className="w-full bg-slate-950/75 text-white"
                 value={customStains}
                 onValueChange={setCustomStains}
                 placeholder="例如：手印、厨房飞溅油点"
@@ -864,7 +992,8 @@ const DiyCalculator = memo(function DiyCalculator({
               <label className="text-xs font-medium text-white/80">使用方法（可选）</label>
               <GlassInput
                 size="sm"
-                className="w-full"
+                material="tinted"
+                className="w-full bg-slate-950/75 text-white"
                 value={customUsage}
                 onValueChange={setCustomUsage}
                 placeholder="例如：喷抹布擦拭后干布收干"
@@ -920,12 +1049,13 @@ const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
             <label className="text-[11px] text-slate-300">母液 MMB 占比 (%)</label>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="0"
               max="100"
               step="1"
               clearable={false}
-              className="w-full"
+              className="w-full bg-slate-950/75 text-white"
               value={motherMmbStr}
               onValueChange={setMotherMmbStr}
               end={<span className="text-xs text-white/60">%</span>}
@@ -935,12 +1065,13 @@ const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
             <label className="text-[11px] text-slate-300">母液 XL-70 占比 (%)</label>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="0"
               max="100"
               step="1"
               clearable={false}
-              className="w-full"
+              className="w-full bg-slate-950/75 text-white"
               value={motherXl70Str}
               onValueChange={setMotherXl70Str}
               end={<span className="text-xs text-white/60">%</span>}
@@ -959,11 +1090,12 @@ const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
             <label className="text-[11px] text-slate-300">兑水稀释倍数 N (1:N)</label>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="0"
               step="1"
               clearable={false}
-              className="w-full"
+              className="w-full bg-slate-950/75 text-white"
               value={dilutionNStr}
               onValueChange={setDilutionNStr}
               start={<span className="text-xs text-white/60">1 :</span>}
@@ -973,11 +1105,12 @@ const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
             <label className="text-[11px] text-slate-300">目标配制瓶容量 (g)</label>
             <GlassInput
               size="sm"
+              material="tinted"
               type="number"
               min="1"
               step="10"
               clearable={false}
-              className="w-full"
+              className="w-full bg-slate-950/75 text-white"
               value={motherBottleStr}
               onValueChange={setMotherBottleStr}
               end={<span className="text-xs text-white/60">g</span>}
@@ -1045,14 +1178,16 @@ const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
 })
 
 const ReverseInventoryCalculator = memo(function ReverseInventoryCalculator({
+  recipes,
+  favorites,
   selectedRecipe,
-  recipeSelectOptions,
   onSelectRecipeId,
   bottleWeight,
   settings,
 }: {
+  recipes: Recipe[]
+  favorites: string[]
   selectedRecipe: Recipe
-  recipeSelectOptions: { value: string; label: string }[]
   onSelectRecipeId: (id: string) => void
   bottleWeight: number
   settings: AppSettings
@@ -1079,14 +1214,13 @@ const ReverseInventoryCalculator = memo(function ReverseInventoryCalculator({
         <p className="mb-2 text-xs font-semibold text-slate-100">
           手头原料能配几瓶反算（联动选定用途）
         </p>
-        <GlassSelect
+
+        <CategoryScopedRecipeSelect
           label="目标配方"
-          className={SELECT_TRUNCATE_CLASS}
-          value={selectedRecipe.id}
-          onValueChange={(v) => {
-            if (v) onSelectRecipeId(v)
-          }}
-          options={recipeSelectOptions}
+          recipes={recipes}
+          favorites={favorites}
+          selectedRecipe={selectedRecipe}
+          onSelectRecipeId={onSelectRecipeId}
         />
 
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -1106,10 +1240,11 @@ const ReverseInventoryCalculator = memo(function ReverseInventoryCalculator({
           </label>
           <GlassInput
             size="md"
+            material="tinted"
             type="number"
             min="1"
             step="10"
-            className="w-full"
+            className="w-full bg-slate-950/75 text-white"
             value={ownedGramsStr}
             onValueChange={setOwnedGramsStr}
             end={<span className="text-xs text-white/60">g</span>}
@@ -1223,6 +1358,8 @@ export function CalculatorView({
   onOpenLabelDialog,
   onBrowseRecipes,
 }: CalculatorViewProps) {
+  const { rendered: renderedSubMode, isPending: isSubPending } = useDeferredTabSwitch(subMode, 240)
+
   const selectedRecipe = useMemo(
     () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
     [recipes, selectedRecipeId],
@@ -1230,15 +1367,6 @@ export function CalculatorView({
 
   const [inputMode, setInputMode] = useState<MixInputMode>('weight')
   const [targetStr, setTargetStr] = useState('100')
-
-  const recipeSelectOptions = useMemo(
-    () =>
-      recipes.map((r) => ({
-        value: r.id,
-        label: `${r.isCustom ? '★ ' : `#${r.index} `}${r.name}`,
-      })),
-    [recipes],
-  )
 
   const targetNum = Math.max(0, Number.parseFloat(targetStr) || 0)
 
@@ -1255,43 +1383,47 @@ export function CalculatorView({
         />
       </div>
 
-      {subMode === 'preset' && (
-        <PresetCalculator
-          selectedRecipe={selectedRecipe}
-          recipeSelectOptions={recipeSelectOptions}
-          onSelectRecipeId={onSelectRecipeId}
-          targetStr={targetStr}
-          onTargetStrChange={setTargetStr}
-          inputMode={inputMode}
-          onInputModeChange={setInputMode}
-          settings={settings}
-          isFav={favorites.includes(selectedRecipe.id)}
-          onToggleFavorite={onToggleFavorite}
-          onBrowseRecipes={onBrowseRecipes}
-          onOpenLabelDialog={onOpenLabelDialog}
-        />
-      )}
+      <div className={`transition-opacity duration-150 ${isSubPending ? 'opacity-75' : 'opacity-100'}`}>
+        {renderedSubMode === 'preset' && (
+          <PresetCalculator
+            recipes={recipes}
+            favorites={favorites}
+            selectedRecipe={selectedRecipe}
+            onSelectRecipeId={onSelectRecipeId}
+            targetStr={targetStr}
+            onTargetStrChange={setTargetStr}
+            inputMode={inputMode}
+            onInputModeChange={setInputMode}
+            settings={settings}
+            isFav={favorites.includes(selectedRecipe.id)}
+            onToggleFavorite={onToggleFavorite}
+            onBrowseRecipes={onBrowseRecipes}
+            onOpenLabelDialog={onOpenLabelDialog}
+          />
+        )}
 
-      {subMode === 'diy' && (
-        <DiyCalculator
-          settings={settings}
-          onSelectRecipeId={onSelectRecipeId}
-          onSaveCustomRecipe={onSaveCustomRecipe}
-          onOpenLabelDialog={onOpenLabelDialog}
-        />
-      )}
+        {renderedSubMode === 'diy' && (
+          <DiyCalculator
+            settings={settings}
+            onSelectRecipeId={onSelectRecipeId}
+            onSaveCustomRecipe={onSaveCustomRecipe}
+            onOpenLabelDialog={onOpenLabelDialog}
+          />
+        )}
 
-      {subMode === 'mother' && <MotherLiquorCalculator settings={settings} />}
+        {renderedSubMode === 'mother' && <MotherLiquorCalculator settings={settings} />}
 
-      {subMode === 'reverse' && (
-        <ReverseInventoryCalculator
-          selectedRecipe={selectedRecipe}
-          recipeSelectOptions={recipeSelectOptions}
-          onSelectRecipeId={onSelectRecipeId}
-          bottleWeight={targetNum}
-          settings={settings}
-        />
-      )}
+        {renderedSubMode === 'reverse' && (
+          <ReverseInventoryCalculator
+            recipes={recipes}
+            favorites={favorites}
+            selectedRecipe={selectedRecipe}
+            onSelectRecipeId={onSelectRecipeId}
+            bottleWeight={targetNum}
+            settings={settings}
+          />
+        )}
+      </div>
     </div>
   )
 }

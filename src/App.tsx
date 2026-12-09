@@ -15,6 +15,7 @@ import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { useAuroraBackdropStyles } from '@/components/AuroraBackdrop'
 import { LabelGeneratorDialog } from '@/components/LabelGeneratorDialog'
 import { useCleanMixStore } from '@/hooks/useCleanMixStore'
+import { useDeferredTabSwitch } from '@/hooks/useDeferredTabSwitch'
 import { CalculatorView } from '@/views/CalculatorView'
 import { RecipesView } from '@/views/RecipesView'
 import { MaterialsView } from '@/views/MaterialsView'
@@ -43,6 +44,7 @@ export default function App() {
   const store = useCleanMixStore()
   const { outerStyle, gridStyle } = useAuroraBackdropStyles()
   const [activeTab, setActiveTab] = useState<MainTab>('calc')
+  const { rendered: renderedTab, isPending: isTabPending } = useDeferredTabSwitch(activeTab, 260)
   const [calcSubMode, setCalcSubMode] = useState<CalcSubMode>('preset')
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('builtin-1')
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
@@ -56,7 +58,7 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [activeTab])
+  }, [renderedTab])
 
   const selectedRecipe = useMemo(
     () => store.allRecipes.find((r) => r.id === selectedRecipeId) ?? store.allRecipes[0],
@@ -175,8 +177,12 @@ export default function App() {
         </header>
 
         {/* Main document-flow content */}
-        <main className="flex-1 px-4 pt-1 pb-28">
-          {activeTab === 'calc' && (
+        <main
+          className={`flex-1 px-4 pt-1 pb-28 transition-opacity duration-150 ${
+            isTabPending ? 'opacity-75' : 'opacity-100'
+          }`}
+        >
+          {renderedTab === 'calc' && (
             <CalculatorView
               recipes={store.allRecipes}
               selectedRecipeId={selectedRecipeId}
@@ -192,7 +198,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'recipes' && (
+          {renderedTab === 'recipes' && (
             <RecipesView
               recipes={store.allRecipes}
               favorites={store.favorites}
@@ -205,7 +211,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'materials' && (
+          {renderedTab === 'materials' && (
             <MaterialsView
               settings={store.settings}
               onUpdateMaterial={store.updateMaterial}
@@ -214,7 +220,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'tips' && <TipsView />}
+          {renderedTab === 'tips' && <TipsView />}
         </main>
 
         {/* Floating bottom Liquid Glass navigation dock (data-glass-skip prevents found.pinned penalties) */}

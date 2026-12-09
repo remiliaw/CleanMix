@@ -20,17 +20,20 @@
   }
 }
 
-/* Subtle custom scrollbar for horizontal filter strip */
-.cleanmix-scroll::-webkit-scrollbar {
+/* Subtle custom scrollbar for horizontal filter strip & GlassSelect listbox */
+.cleanmix-scroll::-webkit-scrollbar,
+[role="listbox"]::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
-.cleanmix-scroll::-webkit-scrollbar-track {
+.cleanmix-scroll::-webkit-scrollbar-track,
+[role="listbox"]::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.cleanmix-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+.cleanmix-scroll::-webkit-scrollbar-thumb,
+[role="listbox"]::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
   border-radius: 9999px;
 }

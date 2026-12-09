@@ -104,7 +104,8 @@ export function LabelGeneratorDialog({ open, onOpenChange, initialData }: LabelG
             <label className="text-xs font-medium text-white/80">瓶身名称</label>
             <GlassInput
               size="sm"
-              className="w-full"
+              material="tinted"
+              className="w-full bg-slate-950/75 text-white"
               value={customTitle}
               onValueChange={(v) => setCustomTitle(v)}
               clearLabel="清空名称"
@@ -116,7 +117,8 @@ export function LabelGeneratorDialog({ open, onOpenChange, initialData }: LabelG
             <label className="text-xs font-medium text-white/80">使用备注</label>
             <GlassInput
               size="sm"
-              className="w-full"
+              material="tinted"
+              className="w-full bg-slate-950/75 text-white"
               value={customNote}
               onValueChange={(v) => setCustomNote(v)}
               clearLabel="清空备注"

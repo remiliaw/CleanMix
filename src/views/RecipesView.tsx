@@ -299,11 +299,12 @@ export function RecipesView({
           </div>
           <GlassInput
             size="sm"
+            material="tinted"
             type="number"
             min="10"
             step="50"
             clearable={false}
-            className="w-28"
+            className="w-28 bg-slate-950/75 text-white"
             value={trialInput}
             onValueChange={(v) => {
               setTrialInput(v)

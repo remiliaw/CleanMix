@@ -80,11 +80,12 @@ export function MaterialsView({
                 <label className="text-[11px] text-slate-300">参考密度 (g/cm³)</label>
                 <GlassInput
                   size="sm"
+                  material="tinted"
                   type="number"
                   step="0.001"
                   min="0.1"
                   clearable={false}
-                  className="w-full"
+                  className="w-full bg-slate-950/75 text-white"
                   value={String(mat.density)}
                   onValueChange={(val) => {
                     const n = Number.parseFloat(val)
@@ -96,11 +97,12 @@ export function MaterialsView({
                 <label className="text-[11px] text-slate-300">零售单价 (元/kg)</label>
                 <GlassInput
                   size="sm"
+                  material="tinted"
                   type="number"
                   step="0.5"
                   min="0"
                   clearable={false}
-                  className="w-full"
+                  className="w-full bg-slate-950/75 text-white"
                   value={String(mat.pricePerKg)}
                   onValueChange={(val) => {
                     const n = Number.parseFloat(val)
@@ -135,11 +137,12 @@ export function MaterialsView({
           </div>
           <GlassInput
             size="sm"
+            material="tinted"
             type="number"
             step="0.005"
             min="0.01"
             clearable={false}
-            className="w-28 shrink-0"
+            className="w-28 shrink-0 bg-slate-950/75 text-white"
             value={String(settings.dropWeightGrams)}
             onValueChange={(val) => {
               const n = Number.parseFloat(val)
