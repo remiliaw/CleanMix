@@ -16,6 +16,11 @@ import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { drawBottleLabelCanvas, formatLabelCopyText, type BottleLabelData, type LabelTheme } from '@/lib/labelCanvas'
 
+const LABEL_THEME_OPTIONS = [
+  { value: 'thermal' as const, label: '热敏黑白打印' },
+  { value: 'aurora' as const, label: '深色极光卡片' },
+]
+
 interface LabelGeneratorDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -87,10 +92,7 @@ export function LabelGeneratorDialog({ open, onOpenChange, initialData }: LabelG
               size="sm"
               value={theme}
               onValueChange={setTheme}
-              options={[
-                { value: 'thermal', label: '热敏黑白打印' },
-                { value: 'aurora', label: '深色极光卡片' },
-              ]}
+              options={LABEL_THEME_OPTIONS}
             />
           </div>
 
@@ -123,7 +125,7 @@ export function LabelGeneratorDialog({ open, onOpenChange, initialData }: LabelG
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">
-            <GlassButton size="sm" onClick={handleCopyText}>
+            <GlassButton size="sm" material="tinted" className="bg-white/12 text-white" onClick={handleCopyText}>
               复制文本
             </GlassButton>
           </div>

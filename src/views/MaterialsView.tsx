@@ -22,6 +22,9 @@ interface MaterialsViewProps {
   onReset: () => void
 }
 
+const ORDERED_KEYS: MaterialKey[] = ['mmb', 'xl70', 'water']
+const RESET_ICON = <HugeiconsIcon icon={RefreshIcon} />
+
 export function MaterialsView({
   settings,
   onUpdateMaterial,
@@ -29,7 +32,6 @@ export function MaterialsView({
   onReset,
 }: MaterialsViewProps) {
   const [askReset] = useState(() => createConfirm())
-  const orderedKeys: MaterialKey[] = ['mmb', 'xl70', 'water']
 
   const handleReset = async () => {
     if (await askReset()) {
@@ -47,7 +49,7 @@ export function MaterialsView({
         </p>
       </div>
 
-      {orderedKeys.map((key, idx) => {
+      {ORDERED_KEYS.map((key, idx) => {
         const mat = settings.materials[key]
         const pricePerGram = mat.pricePerKg / 1000
         return (
@@ -156,8 +158,9 @@ export function MaterialsView({
       <div className="pt-1">
         <GlassButton
           size="md"
-          className="w-full"
-          icon={<HugeiconsIcon icon={RefreshIcon} />}
+          material="tinted"
+          className="w-full bg-white/12 text-white"
+          icon={RESET_ICON}
           iconPosition="start"
           onClick={() => void handleReset()}
         >

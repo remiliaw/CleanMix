@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Bookmark02Icon,
@@ -58,15 +58,43 @@ interface CalculatorViewProps {
   onBrowseRecipes: () => void
 }
 
-const PRESET_VOLUMES = [50, 100, 250, 500, 1000]
-const INVENTORY_PRESETS = [100, 250, 500, 1000]
+const PRESET_VOLUMES = [50, 100, 250, 500, 1000] as const
+const INVENTORY_PRESETS = [100, 250, 500, 1000] as const
 const DILUTION_PRESETS = [
   { n: 3, label: '1:3 厨房重油' },
   { n: 15, label: '1:15 万能擦桌' },
   { n: 60, label: '1:60 拖地' },
+] as const
+
+const CALC_MODE_OPTIONS = [
+  { value: 'preset' as const, label: '一键配比' },
+  { value: 'diy' as const, label: '自由DIY' },
+  { value: 'mother' as const, label: '母液稀释' },
+  { value: 'reverse' as const, label: '原料反算' },
 ]
 
-function MixBreakdownPanel({
+const UNIT_MODE_OPTIONS = [
+  { value: 'weight' as const, label: '按重量(g)' },
+  { value: 'volume' as const, label: '按体积(mL)' },
+]
+
+const OWNED_MAT_OPTIONS = [
+  { value: 'mmb' as const, label: 'MMB' },
+  { value: 'xl70' as const, label: 'XL-70' },
+]
+
+const CATEGORY_SELECT_OPTIONS = RECIPE_CATEGORIES.map((c) => ({ value: c, label: c }))
+
+const DROPLET_ICON = <HugeiconsIcon icon={DropletIcon} />
+const TAG_ICON = <HugeiconsIcon icon={Tag01Icon} />
+const PLUS_ICON = <HugeiconsIcon icon={PlusSignIcon} />
+const BOOKMARK_ICON = <HugeiconsIcon icon={Bookmark02Icon} />
+const BOOKMARK_CHECK_ICON = <HugeiconsIcon icon={BookmarkCheck02Icon} />
+
+const SELECT_TRUNCATE_CLASS =
+  'w-full [&_button]:gap-2 [&_button>span]:min-w-0 [&_button>span]:truncate [&_button>span]:text-left'
+
+const MixBreakdownPanel = memo(function MixBreakdownPanel({
   mix,
   dropWeightGrams,
 }: {
@@ -74,7 +102,7 @@ function MixBreakdownPanel({
   dropWeightGrams: number
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
+    <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
       <div className="mb-2.5 flex items-center justify-between">
         <span className="text-xs font-semibold tracking-wide text-slate-200">配方组分明细</span>
         <span className="text-[11px] text-slate-400">1 滴 ≈ {dropWeightGrams.toFixed(3)}g</span>
@@ -141,9 +169,9 @@ function MixBreakdownPanel({
       </div>
     </div>
   )
-}
+})
 
-function MixHeroCard({ mix }: { mix: MixResult }) {
+const MixHeroCard = memo(function MixHeroCard({ mix }: { mix: MixResult }) {
   return (
     <GlassCard tint={0.55} blur={6} className="w-full p-4">
       <div className="grid grid-cols-3 gap-2">
@@ -196,24 +224,34 @@ function MixHeroCard({ mix }: { mix: MixResult }) {
       </div>
     </GlassCard>
   )
-}
+})
 
-function TenXStockCard({ mix, mmbPct, xl70Pct, settings }: { mix: MixResult; mmbPct: number; xl70Pct: number; settings: AppSettings }) {
+const TenXStockCard = memo(function TenXStockCard({
+  totalGrams,
+  mmbPct,
+  xl70Pct,
+  settings,
+}: {
+  totalGrams: number
+  mmbPct: number
+  xl70Pct: number
+  settings: AppSettings
+}) {
   const plan = useMemo(
     () =>
       calculateTenXStockPlan({
         mmbPct,
         xl70Pct,
-        targetWeightGrams: mix.totalGrams,
+        targetWeightGrams: totalGrams,
         settings,
       }),
-    [mmbPct, xl70Pct, mix.totalGrams, settings],
+    [mmbPct, xl70Pct, totalGrams, settings],
   )
 
   if (!plan) return null
 
   return (
-    <div className="rounded-2xl border border-cyan-400/30 bg-cyan-950/40 p-3.5">
+    <div className="rounded-2xl border border-cyan-400/30 bg-cyan-950/40 p-3.5 [contain:layout_style]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-cyan-300">
@@ -242,16 +280,22 @@ function TenXStockCard({ mix, mmbPct, xl70Pct, settings }: { mix: MixResult; mmb
         </div>
       </div>
       <p className="mt-2 text-[11px] font-medium text-cyan-100">
-        每次配 {mix.totalGrams.toFixed(0)}g 成品时：取{' '}
+        每次配 {totalGrams.toFixed(0)}g 成品时：取{' '}
         <span className="text-cyan-300">{plan.perBottleStockGrams.toFixed(1)}g 母液</span> +{' '}
         <span className="text-sky-200">{plan.perBottleWaterGrams.toFixed(1)}g 蒸馏水</span>（该母液可用{' '}
         {plan.usesCount} 次）。
       </p>
     </div>
   )
-}
+})
 
-function MixingGuideCard({ mix, resetKey }: { mix: MixResult; resetKey: string }) {
+const MixingGuideCard = memo(function MixingGuideCard({
+  mix,
+  resetKey,
+}: {
+  mix: MixResult
+  resetKey: string
+}) {
   const [step1, setStep1] = useState(false)
   const [step2, setStep2] = useState(false)
   const [step3, setStep3] = useState(false)
@@ -271,13 +315,11 @@ function MixingGuideCard({ mix, resetKey }: { mix: MixResult; resetKey: string }
   const total = hasWater ? 3 : 2
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
+    <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
       <div className="mb-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-100">
-            防结坨分步调配引导 ({completed}/{total})
-          </span>
-        </div>
+        <span className="text-xs font-semibold text-slate-100">
+          防结坨分步调配引导 ({completed}/{total})
+        </span>
         <button
           type="button"
           onClick={() => {
@@ -322,61 +364,37 @@ function MixingGuideCard({ mix, resetKey }: { mix: MixResult; resetKey: string }
       </div>
     </div>
   )
-}
+})
 
-export function CalculatorView({
-  recipes,
-  selectedRecipeId,
+const PresetCalculator = memo(function PresetCalculator({
+  selectedRecipe,
+  recipeSelectOptions,
   onSelectRecipeId,
-  subMode,
-  onSubModeChange,
+  targetStr,
+  onTargetStrChange,
+  inputMode,
+  onInputModeChange,
   settings,
-  favorites,
+  isFav,
   onToggleFavorite,
-  onSaveCustomRecipe,
-  onOpenLabelDialog,
   onBrowseRecipes,
-}: CalculatorViewProps) {
-  const selectedRecipe = useMemo(
-    () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
-    [recipes, selectedRecipeId],
-  )
-
-  // Module 1 state
-  const [inputMode, setInputMode] = useState<MixInputMode>('weight')
-  const [targetStr, setTargetStr] = useState('100')
-
-  // Module 2 (DIY) state
-  const [diyInputMode, setDiyInputMode] = useState<MixInputMode>('weight')
-  const [diyTargetStr, setDiyTargetStr] = useState('500')
-  const [diyMmbPct, setDiyMmbPct] = useState(15)
-  const [diyXl70Pct, setDiyXl70Pct] = useState(10)
-  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
-  const [customName, setCustomName] = useState('')
-  const [customCategory, setCustomCategory] = useState<string>(RECIPE_CATEGORIES[2])
-  const [customStains, setCustomStains] = useState('')
-  const [customUsage, setCustomUsage] = useState('')
-
-  // Module 3A (Mother liquor dilution) state
-  const [motherMmbStr, setMotherMmbStr] = useState('60')
-  const [motherXl70Str, setMotherXl70Str] = useState('40')
-  const [dilutionNStr, setDilutionNStr] = useState('15')
-  const [motherBottleStr, setMotherBottleStr] = useState('500')
-
-  // Module 3B (Reverse inventory) state
-  const [ownedMaterial, setOwnedMaterial] = useState<'mmb' | 'xl70'>('mmb')
-  const [ownedGramsStr, setOwnedGramsStr] = useState('500')
-
-  const recipeSelectOptions = useMemo(
-    () =>
-      recipes.map((r) => ({
-        value: r.id,
-        label: `${r.isCustom ? '★ ' : `#${r.index} `}${r.name}`,
-      })),
-    [recipes],
-  )
-
+  onOpenLabelDialog,
+}: {
+  selectedRecipe: Recipe
+  recipeSelectOptions: { value: string; label: string }[]
+  onSelectRecipeId: (id: string) => void
+  targetStr: string
+  onTargetStrChange: (val: string) => void
+  inputMode: MixInputMode
+  onInputModeChange: (mode: MixInputMode) => void
+  settings: AppSettings
+  isFav: boolean
+  onToggleFavorite: (id: string) => void
+  onBrowseRecipes: () => void
+  onOpenLabelDialog: (data: BottleLabelData) => void
+}) {
   const targetNum = Math.max(0, Number.parseFloat(targetStr) || 0)
+
   const presetMix = useMemo(
     () =>
       calculateMix({
@@ -387,44 +405,6 @@ export function CalculatorView({
         settings,
       }),
     [selectedRecipe, targetNum, inputMode, settings],
-  )
-
-  const diyTargetNum = Math.max(0, Number.parseFloat(diyTargetStr) || 0)
-  const diyMix = useMemo(
-    () =>
-      calculateMix({
-        mmbPct: diyMmbPct / 100,
-        xl70Pct: diyXl70Pct / 100,
-        targetAmount: diyTargetNum,
-        inputMode: diyInputMode,
-        settings,
-      }),
-    [diyMmbPct, diyXl70Pct, diyTargetNum, diyInputMode, settings],
-  )
-
-  const motherResult = useMemo(
-    () =>
-      calculateMotherLiquorDilution({
-        motherMmbPct: (Number.parseFloat(motherMmbStr) || 0) / 100,
-        motherXl70Pct: (Number.parseFloat(motherXl70Str) || 0) / 100,
-        dilutionN: Math.max(0, Number.parseFloat(dilutionNStr) || 0),
-        targetBottleWeight: Math.max(0, Number.parseFloat(motherBottleStr) || 0),
-        settings,
-      }),
-    [motherMmbStr, motherXl70Str, dilutionNStr, motherBottleStr, settings],
-  )
-
-  const reverseResult = useMemo(
-    () =>
-      calculateReverseInventory({
-        ownedMaterial,
-        ownedGrams: Math.max(0, Number.parseFloat(ownedGramsStr) || 0),
-        mmbPct: selectedRecipe.mmbPct,
-        xl70Pct: selectedRecipe.xl70Pct,
-        bottleWeight: targetNum > 0 ? targetNum : 100,
-        settings,
-      }),
-    [ownedMaterial, ownedGramsStr, selectedRecipe, targetNum, settings],
   )
 
   const presetAlerts = useMemo(
@@ -440,6 +420,198 @@ export function CalculatorView({
     [selectedRecipe],
   )
 
+  const handleOpenLabel = () => {
+    onOpenLabelDialog({
+      recipeName: selectedRecipe.name,
+      category: selectedRecipe.category,
+      mmbPct: presetMix.mmbPct,
+      xl70Pct: presetMix.xl70Pct,
+      waterPct: presetMix.waterPct,
+      totalGrams: presetMix.totalGrams,
+      totalMilliliters: presetMix.totalMilliliters,
+      usageNote: selectedRecipe.usage,
+      createdDate: new Date().toISOString().slice(0, 10),
+      isFoodContact: /饭盒|锅|炸锅|烤箱|微波炉|食盆|猫碗|狗碗|烤盘/.test(selectedRecipe.name),
+      isHighConc: presetMix.mmbPct >= 0.25 || presetMix.xl70Pct >= 0.1 || presetMix.waterPct === 0,
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
+        <GlassSelect
+          label="选择居家清洁用途"
+          placeholder="选择一个配方"
+          className={SELECT_TRUNCATE_CLASS}
+          value={selectedRecipe.id}
+          onValueChange={(val) => {
+            if (val) onSelectRecipeId(val)
+          }}
+          options={recipeSelectOptions}
+        />
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] text-cyan-200">
+              {selectedRecipe.category}
+            </span>
+            <span className="rounded-full border border-teal-400/25 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-200">
+              {selectedRecipe.systemType}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <GlassButton
+              size="sm"
+              material="tinted"
+              aria-label={isFav ? '取消收藏' : '收藏配方'}
+              className="w-8 !px-0 bg-white/12 text-white"
+              onClick={() => onToggleFavorite(selectedRecipe.id)}
+            >
+              {isFav ? BOOKMARK_CHECK_ICON : BOOKMARK_ICON}
+            </GlassButton>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white/12 text-white"
+              onClick={onBrowseRecipes}
+            >
+              50款列表
+            </GlassButton>
+          </div>
+        </div>
+
+        <div className="mt-2.5 space-y-1 text-xs leading-relaxed text-slate-300">
+          <p>
+            <span className="font-medium text-slate-100">针对污渍：</span>
+            {selectedRecipe.targetStains}
+          </p>
+          <p>
+            <span className="font-medium text-slate-100">用法稀释：</span>
+            {selectedRecipe.usage}
+          </p>
+          <p className="text-cyan-200/90">
+            <span className="font-medium text-cyan-100">适用亮点：</span>
+            {selectedRecipe.highlights}
+          </p>
+        </div>
+      </div>
+
+      {/* Target weight / volume input */}
+      <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-slate-100">目标配制总量</span>
+          <GlassTabs<MixInputMode>
+            aria-label="输入单位模式"
+            size="sm"
+            value={inputMode}
+            onValueChange={onInputModeChange}
+            options={UNIT_MODE_OPTIONS}
+          />
+        </div>
+
+        <GlassInput
+          size="md"
+          type="number"
+          min="1"
+          step="1"
+          className="w-full"
+          value={targetStr}
+          onValueChange={onTargetStrChange}
+          clearLabel="清空容量"
+          start={DROPLET_ICON}
+          end={<span className="text-xs text-white/60">{inputMode === 'weight' ? 'g' : 'mL'}</span>}
+          placeholder="输入配制总量，如 100 或 500"
+        />
+        {targetNum <= 0 && <p className="mt-1.5 text-xs text-rose-300">请输入大于 0 的目标数量</p>}
+
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {PRESET_VOLUMES.map((vol) => {
+            const active = Math.abs(targetNum - vol) < 0.01
+            return (
+              <button
+                key={vol}
+                type="button"
+                onClick={() => onTargetStrChange(String(vol))}
+                className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
+                  active
+                    ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                    : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                {vol}
+                {inputMode === 'weight' ? 'g' : 'mL'}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <MixHeroCard mix={presetMix} />
+
+      <MixBreakdownPanel mix={presetMix} dropWeightGrams={settings.dropWeightGrams} />
+
+      <TenXStockCard
+        totalGrams={presetMix.totalGrams}
+        mmbPct={selectedRecipe.mmbPct}
+        xl70Pct={selectedRecipe.xl70Pct}
+        settings={settings}
+      />
+
+      <MixingGuideCard mix={presetMix} resetKey={`${selectedRecipe.id}-${targetNum}-${inputMode}`} />
+
+      <SafetyAlertsBlock alerts={presetAlerts} />
+
+      <div className="pt-1">
+        <GlassButton
+          size="lg"
+          material="tinted"
+          className="w-full bg-cyan-500 text-slate-950"
+          icon={TAG_ICON}
+          iconPosition="start"
+          onClick={handleOpenLabel}
+        >
+          生成防误饮瓶身标签
+        </GlassButton>
+      </div>
+    </div>
+  )
+})
+
+const DiyCalculator = memo(function DiyCalculator({
+  settings,
+  onSelectRecipeId,
+  onSaveCustomRecipe,
+  onOpenLabelDialog,
+}: {
+  settings: AppSettings
+  onSelectRecipeId: (id: string) => void
+  onSaveCustomRecipe: CalculatorViewProps['onSaveCustomRecipe']
+  onOpenLabelDialog: (data: BottleLabelData) => void
+}) {
+  const [diyInputMode, setDiyInputMode] = useState<MixInputMode>('weight')
+  const [diyTargetStr, setDiyTargetStr] = useState('500')
+  const [diyMmbPct, setDiyMmbPct] = useState(15)
+  const [diyXl70Pct, setDiyXl70Pct] = useState(10)
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
+  const [customName, setCustomName] = useState('')
+  const [customCategory, setCustomCategory] = useState<string>(RECIPE_CATEGORIES[2])
+  const [customStains, setCustomStains] = useState('')
+  const [customUsage, setCustomUsage] = useState('')
+
+  const diyTargetNum = Math.max(0, Number.parseFloat(diyTargetStr) || 0)
+
+  const diyMix = useMemo(
+    () =>
+      calculateMix({
+        mmbPct: diyMmbPct / 100,
+        xl70Pct: diyXl70Pct / 100,
+        targetAmount: diyTargetNum,
+        inputMode: diyInputMode,
+        settings,
+      }),
+    [diyMmbPct, diyXl70Pct, diyTargetNum, diyInputMode, settings],
+  )
+
   const diyAlerts = useMemo(
     () =>
       getContextualSafetyAlerts({
@@ -450,33 +622,19 @@ export function CalculatorView({
     [diyMmbPct, diyXl70Pct],
   )
 
-  const isFav = favorites.includes(selectedRecipe.id)
-
-  const buildLabelFromPreset = (): BottleLabelData => ({
-    recipeName: selectedRecipe.name,
-    category: selectedRecipe.category,
-    mmbPct: presetMix.mmbPct,
-    xl70Pct: presetMix.xl70Pct,
-    waterPct: presetMix.waterPct,
-    totalGrams: presetMix.totalGrams,
-    totalMilliliters: presetMix.totalMilliliters,
-    usageNote: selectedRecipe.usage,
-    createdDate: new Date().toISOString().slice(0, 10),
-    isFoodContact: /饭盒|锅|炸锅|烤箱|微波炉|食盆|猫碗|狗碗|烤盘/.test(selectedRecipe.name),
-    isHighConc: presetMix.mmbPct >= 0.25 || presetMix.xl70Pct >= 0.1 || presetMix.waterPct === 0,
-  })
-
-  const buildLabelFromDiy = (): BottleLabelData => ({
-    recipeName: `DIY 清洁液 (${diyMmbPct.toFixed(1)}% MMB + ${diyXl70Pct.toFixed(1)}% XL-70)`,
-    mmbPct: diyMix.mmbPct,
-    xl70Pct: diyMix.xl70Pct,
-    waterPct: diyMix.waterPct,
-    totalGrams: diyMix.totalGrams,
-    totalMilliliters: diyMix.totalMilliliters,
-    usageNote: '按需喷擦或稀释使用，先在不显眼角落小试',
-    createdDate: new Date().toISOString().slice(0, 10),
-    isHighConc: diyMix.mmbPct >= 0.25 || diyMix.xl70Pct >= 0.1 || diyMix.waterPct === 0,
-  })
+  const handleOpenLabel = () => {
+    onOpenLabelDialog({
+      recipeName: `DIY 清洁液 (${diyMmbPct.toFixed(1)}% MMB + ${diyXl70Pct.toFixed(1)}% XL-70)`,
+      mmbPct: diyMix.mmbPct,
+      xl70Pct: diyMix.xl70Pct,
+      waterPct: diyMix.waterPct,
+      totalGrams: diyMix.totalGrams,
+      totalMilliliters: diyMix.totalMilliliters,
+      usageNote: '按需喷擦或稀释使用，先在不显眼角落小试',
+      createdDate: new Date().toISOString().slice(0, 10),
+      isHighConc: diyMix.mmbPct >= 0.25 || diyMix.xl70Pct >= 0.1 || diyMix.waterPct === 0,
+    })
+  }
 
   const handleSaveDiySubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -503,6 +661,589 @@ export function CalculatorView({
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-slate-100">DIY 配制总规模</span>
+          <GlassTabs<MixInputMode>
+            aria-label="DIY输入单位模式"
+            size="sm"
+            value={diyInputMode}
+            onValueChange={setDiyInputMode}
+            options={UNIT_MODE_OPTIONS}
+          />
+        </div>
+
+        <GlassInput
+          size="md"
+          type="number"
+          min="1"
+          step="1"
+          className="w-full"
+          value={diyTargetStr}
+          onValueChange={setDiyTargetStr}
+          clearLabel="清空容量"
+          end={<span className="text-xs text-white/60">{diyInputMode === 'weight' ? 'g' : 'mL'}</span>}
+          placeholder="如 500"
+        />
+
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {PRESET_VOLUMES.map((vol) => {
+            const active = Math.abs(diyTargetNum - vol) < 0.01
+            return (
+              <button
+                key={vol}
+                type="button"
+                onClick={() => setDiyTargetStr(String(vol))}
+                className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
+                  active
+                    ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                    : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                {vol}
+                {diyInputMode === 'weight' ? 'g' : 'mL'}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Sliders & numeric fine tuning */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900/55 p-4 [contain:layout_style]">
+        <div>
+          <RangeSlider
+            label="MMB 占比 (%)"
+            value={diyMmbPct}
+            onChange={setDiyMmbPct}
+            min={0}
+            max={100}
+            step={0.5}
+            color="#06b6d4"
+            theme="dark"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-400">手动精确输入 MMB %</span>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              clearable={false}
+              className="w-28"
+              value={String(diyMmbPct)}
+              onValueChange={(v) => {
+                const n = Number.parseFloat(v)
+                if (!Number.isNaN(n)) setDiyMmbPct(Math.max(0, Math.min(100, n)))
+              }}
+              end={<span className="text-xs text-white/60">%</span>}
+            />
+          </div>
+        </div>
+
+        <div>
+          <RangeSlider
+            label="XL-70 占比 (%)"
+            value={diyXl70Pct}
+            onChange={setDiyXl70Pct}
+            min={0}
+            max={100}
+            step={0.1}
+            color="#14b8a6"
+            theme="dark"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-400">手动精确输入 XL-70 %</span>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              clearable={false}
+              className="w-28"
+              value={String(diyXl70Pct)}
+              onValueChange={(v) => {
+                const n = Number.parseFloat(v)
+                if (!Number.isNaN(n)) setDiyXl70Pct(Math.max(0, Math.min(100, n)))
+              }}
+              end={<span className="text-xs text-white/60">%</span>}
+            />
+          </div>
+        </div>
+
+        <div
+          className={`rounded-xl border px-3 py-2 text-xs ${
+            diyMmbPct + diyXl70Pct > 100.01
+              ? 'border-rose-400/40 bg-rose-950/50 text-rose-200'
+              : 'border-emerald-400/30 bg-emerald-950/40 text-emerald-200'
+          }`}
+        >
+          {diyMmbPct + diyXl70Pct > 100.01
+            ? `⚠ 警告：MMB 与 XL-70 占比之和为 ${(diyMmbPct + diyXl70Pct).toFixed(1)}%，超过 100%，请调低输入值！`
+            : `✓ 配方校验通过（蒸馏水已自动补足 ${(diyMix.waterPct * 100).toFixed(1)}% 至 100%）`}
+        </div>
+      </div>
+
+      <MixHeroCard mix={diyMix} />
+      <MixBreakdownPanel mix={diyMix} dropWeightGrams={settings.dropWeightGrams} />
+
+      <TenXStockCard
+        totalGrams={diyMix.totalGrams}
+        mmbPct={diyMmbPct / 100}
+        xl70Pct={diyXl70Pct / 100}
+        settings={settings}
+      />
+
+      <SafetyAlertsBlock alerts={diyAlerts} />
+
+      <div className="grid grid-cols-2 gap-2 pt-1">
+        <GlassButton
+          size="lg"
+          material="tinted"
+          className="bg-white/12 text-white"
+          icon={PLUS_ICON}
+          iconPosition="start"
+          disabled={!diyMix.isValid}
+          onClick={() => setSaveDialogOpen(true)}
+        >
+          存为我的配方
+        </GlassButton>
+        <GlassButton
+          size="lg"
+          material="tinted"
+          className="bg-cyan-500 text-slate-950"
+          icon={TAG_ICON}
+          iconPosition="start"
+          disabled={!diyMix.isValid}
+          onClick={handleOpenLabel}
+        >
+          生成标签
+        </GlassButton>
+      </div>
+
+      <GlassDialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
+        <GlassDialogContent>
+          <GlassDialogTitle>保存为我的配方</GlassDialogTitle>
+          <GlassDialogDescription>
+            当前比例：MMB {diyMmbPct.toFixed(1)}% · XL-70 {diyXl70Pct.toFixed(1)}% · 水{' '}
+            {(diyMix.waterPct * 100).toFixed(1)}%
+          </GlassDialogDescription>
+          <form method="dialog" onSubmit={handleSaveDiySubmit} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-white/80">配方名称</label>
+              <GlassInput
+                size="md"
+                required
+                className="w-full"
+                value={customName}
+                onValueChange={setCustomName}
+                placeholder="例如：阳台玻璃门日常去印喷雾"
+              />
+            </div>
+            <GlassSelect
+              label="所属生活场景"
+              className="w-full"
+              value={customCategory}
+              onValueChange={(v) => {
+                if (v) setCustomCategory(v)
+              }}
+              options={CATEGORY_SELECT_OPTIONS}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-white/80">针对污渍（可选）</label>
+              <GlassInput
+                size="sm"
+                className="w-full"
+                value={customStains}
+                onValueChange={setCustomStains}
+                placeholder="例如：手印、厨房飞溅油点"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-white/80">使用方法（可选）</label>
+              <GlassInput
+                size="sm"
+                className="w-full"
+                value={customUsage}
+                onValueChange={setCustomUsage}
+                placeholder="例如：喷抹布擦拭后干布收干"
+              />
+            </div>
+            <GlassDialogFooter>
+              <GlassDialogClose>取消</GlassDialogClose>
+              <GlassDialogClose type="submit" variant="solid">
+                保存配方
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </form>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
+  )
+})
+
+const MotherLiquorCalculator = memo(function MotherLiquorCalculator({
+  settings,
+}: {
+  settings: AppSettings
+}) {
+  const [motherMmbStr, setMotherMmbStr] = useState('60')
+  const [motherXl70Str, setMotherXl70Str] = useState('40')
+  const [dilutionNStr, setDilutionNStr] = useState('15')
+  const [motherBottleStr, setMotherBottleStr] = useState('500')
+
+  const motherResult = useMemo(
+    () =>
+      calculateMotherLiquorDilution({
+        motherMmbPct: (Number.parseFloat(motherMmbStr) || 0) / 100,
+        motherXl70Pct: (Number.parseFloat(motherXl70Str) || 0) / 100,
+        dilutionN: Math.max(0, Number.parseFloat(dilutionNStr) || 0),
+        targetBottleWeight: Math.max(0, Number.parseFloat(motherBottleStr) || 0),
+        settings,
+      }),
+    [motherMmbStr, motherXl70Str, dilutionNStr, motherBottleStr, settings],
+  )
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
+        <p className="text-xs font-semibold text-slate-100">
+          家庭万能母液兑水稀释 (1份母液 + N份水)
+        </p>
+        <p className="mt-1 text-[11px] text-slate-400">
+          默认按 #47 号「6:4 万能无水浓缩母液」设置，母液不长菌不占空间，用时现兑。
+        </p>
+
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] text-slate-300">母液 MMB 占比 (%)</label>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              clearable={false}
+              className="w-full"
+              value={motherMmbStr}
+              onValueChange={setMotherMmbStr}
+              end={<span className="text-xs text-white/60">%</span>}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] text-slate-300">母液 XL-70 占比 (%)</label>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              clearable={false}
+              className="w-full"
+              value={motherXl70Str}
+              onValueChange={setMotherXl70Str}
+              end={<span className="text-xs text-white/60">%</span>}
+            />
+          </div>
+        </div>
+
+        {!motherResult.isMotherValid && (
+          <p className="mt-2 rounded-xl border border-rose-400/35 bg-rose-950/45 px-3 py-1.5 text-xs text-rose-200">
+            ⚠ 母液 MMB + XL-70 占比不能超过 100%
+          </p>
+        )}
+
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] text-slate-300">兑水稀释倍数 N (1:N)</label>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="0"
+              step="1"
+              clearable={false}
+              className="w-full"
+              value={dilutionNStr}
+              onValueChange={setDilutionNStr}
+              start={<span className="text-xs text-white/60">1 :</span>}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[11px] text-slate-300">目标配制瓶容量 (g)</label>
+            <GlassInput
+              size="sm"
+              type="number"
+              min="1"
+              step="10"
+              clearable={false}
+              className="w-full"
+              value={motherBottleStr}
+              onValueChange={setMotherBottleStr}
+              end={<span className="text-xs text-white/60">g</span>}
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {DILUTION_PRESETS.map((p) => (
+            <button
+              key={p.n}
+              type="button"
+              onClick={() => setDilutionNStr(String(p.n))}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                Math.abs((Number.parseFloat(dilutionNStr) || 0) - p.n) < 0.01
+                  ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                  : 'bg-white/8 text-slate-300 hover:bg-white/15'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <GlassCard tint={0.55} blur={6} className="w-full p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-[11px] text-white/65">需取浓缩母液</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-cyan-200">
+              {motherResult.motherGramsNeeded.toFixed(2)} g
+            </p>
+            <p className="text-xs tabular-nums text-white/70">
+              约 {motherResult.motherMlNeeded.toFixed(2)} mL（量杯量取）
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-white/65">需加蒸馏水</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-sky-200">
+              {motherResult.waterMlNeeded.toFixed(1)} mL
+            </p>
+            <p className="text-xs tabular-nums text-white/70">
+              单瓶成本 ¥{motherResult.bottleCost.toFixed(2)}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/12 pt-2.5 text-xs">
+          <div>
+            <span className="text-white/60">稀释后 MMB 实际浓度：</span>
+            <span className="font-semibold tabular-nums text-white">
+              {(motherResult.dilutedMmbPct * 100).toFixed(2)}%
+            </span>
+          </div>
+          <div>
+            <span className="text-white/60">稀释后 XL-70 实际浓度：</span>
+            <span className="font-semibold tabular-nums text-white">
+              {(motherResult.dilutedXl70Pct * 100).toFixed(2)}%
+            </span>
+          </div>
+        </div>
+      </GlassCard>
+    </div>
+  )
+})
+
+const ReverseInventoryCalculator = memo(function ReverseInventoryCalculator({
+  selectedRecipe,
+  recipeSelectOptions,
+  onSelectRecipeId,
+  bottleWeight,
+  settings,
+}: {
+  selectedRecipe: Recipe
+  recipeSelectOptions: { value: string; label: string }[]
+  onSelectRecipeId: (id: string) => void
+  bottleWeight: number
+  settings: AppSettings
+}) {
+  const [ownedMaterial, setOwnedMaterial] = useState<'mmb' | 'xl70'>('mmb')
+  const [ownedGramsStr, setOwnedGramsStr] = useState('500')
+
+  const reverseResult = useMemo(
+    () =>
+      calculateReverseInventory({
+        ownedMaterial,
+        ownedGrams: Math.max(0, Number.parseFloat(ownedGramsStr) || 0),
+        mmbPct: selectedRecipe.mmbPct,
+        xl70Pct: selectedRecipe.xl70Pct,
+        bottleWeight: bottleWeight > 0 ? bottleWeight : 100,
+        settings,
+      }),
+    [ownedMaterial, ownedGramsStr, selectedRecipe, bottleWeight, settings],
+  )
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5 [contain:layout_style]">
+        <p className="mb-2 text-xs font-semibold text-slate-100">
+          手头原料能配几瓶反算（联动选定用途）
+        </p>
+        <GlassSelect
+          label="目标配方"
+          className={SELECT_TRUNCATE_CLASS}
+          value={selectedRecipe.id}
+          onValueChange={(v) => {
+            if (v) onSelectRecipeId(v)
+          }}
+          options={recipeSelectOptions}
+        />
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="text-xs text-slate-300">手头已有原料</span>
+          <GlassTabs<'mmb' | 'xl70'>
+            aria-label="手头已有原料"
+            size="sm"
+            value={ownedMaterial}
+            onValueChange={setOwnedMaterial}
+            options={OWNED_MAT_OPTIONS}
+          />
+        </div>
+
+        <div className="mt-3 flex flex-col gap-1.5">
+          <label className="text-xs text-slate-300">
+            手头原料重量 (g) · 单瓶按 {(bottleWeight > 0 ? bottleWeight : 100).toFixed(0)}g 计
+          </label>
+          <GlassInput
+            size="md"
+            type="number"
+            min="1"
+            step="10"
+            className="w-full"
+            value={ownedGramsStr}
+            onValueChange={setOwnedGramsStr}
+            end={<span className="text-xs text-white/60">g</span>}
+            placeholder="例如网购一瓶 500g"
+          />
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {INVENTORY_PRESETS.map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => setOwnedGramsStr(String(g))}
+              className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
+                Math.abs((Number.parseFloat(ownedGramsStr) || 0) - g) < 0.01
+                  ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                  : 'bg-white/8 text-slate-300 hover:bg-white/15'
+              }`}
+            >
+              {g}g
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <GlassCard tint={0.55} blur={6} className="w-full p-4">
+        {reverseResult.canMake ? (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-[11px] text-white/65">最多可配成品总重</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-white">
+                  {reverseResult.maxTotalGrams.toLocaleString('en-US', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  g
+                </p>
+                <p className="text-xs text-white/65">
+                  该原料配方占比 {(reverseResult.materialPct * 100).toFixed(1)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-white/65">折合可配瓶数</p>
+                <p className="mt-0.5 text-xl font-bold tabular-nums text-cyan-200">
+                  {reverseResult.bottlesCount.toLocaleString('en-US', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  瓶
+                </p>
+                <p className="text-xs text-white/65">
+                  按单瓶 {(bottleWeight > 0 ? bottleWeight : 100).toFixed(0)}g 折算
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-white/12 pt-3 text-xs">
+              <div>
+                <span className="block text-white/60">需配套 {reverseResult.partnerLabel}</span>
+                <span className="font-semibold tabular-nums text-teal-200">
+                  {reverseResult.partnerGrams.toFixed(2)} g ({reverseResult.partnerMl.toFixed(2)} mL)
+                </span>
+              </div>
+              <div>
+                <span className="block text-white/60">需配套蒸馏水</span>
+                <span className="font-semibold tabular-nums text-sky-200">
+                  {reverseResult.waterMlNeeded.toLocaleString('en-US', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  mL
+                </span>
+              </div>
+              <div>
+                <span className="block text-white/60">全部配完总体积</span>
+                <span className="font-semibold tabular-nums text-white">
+                  {reverseResult.totalOutputMl.toLocaleString('en-US', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  mL
+                </span>
+              </div>
+              <div>
+                <span className="block text-white/60">全部配完总成本</span>
+                <span className="font-semibold tabular-nums text-emerald-300">
+                  ¥{reverseResult.totalOutputCost.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-amber-200">当前所选配方中该原料占比为 0%，无法反算。</p>
+        )}
+      </GlassCard>
+    </div>
+  )
+})
+
+export function CalculatorView({
+  recipes,
+  selectedRecipeId,
+  onSelectRecipeId,
+  subMode,
+  onSubModeChange,
+  settings,
+  favorites,
+  onToggleFavorite,
+  onSaveCustomRecipe,
+  onOpenLabelDialog,
+  onBrowseRecipes,
+}: CalculatorViewProps) {
+  const selectedRecipe = useMemo(
+    () => recipes.find((r) => r.id === selectedRecipeId) ?? recipes[0],
+    [recipes, selectedRecipeId],
+  )
+
+  const [inputMode, setInputMode] = useState<MixInputMode>('weight')
+  const [targetStr, setTargetStr] = useState('100')
+
+  const recipeSelectOptions = useMemo(
+    () =>
+      recipes.map((r) => ({
+        value: r.id,
+        label: `${r.isCustom ? '★ ' : `#${r.index} `}${r.name}`,
+      })),
+    [recipes],
+  )
+
+  const targetNum = Math.max(0, Number.parseFloat(targetStr) || 0)
+
+  return (
+    <div className="flex flex-col gap-3">
       {/* Sub-mode switcher */}
       <div className="flex justify-center">
         <GlassTabs<CalcSubMode>
@@ -510,657 +1251,46 @@ export function CalculatorView({
           size="sm"
           value={subMode}
           onValueChange={onSubModeChange}
-          options={[
-            { value: 'preset', label: '一键配比' },
-            { value: 'diy', label: '自由DIY' },
-            { value: 'mother', label: '母液稀释' },
-            { value: 'reverse', label: '原料反算' },
-          ]}
+          options={CALC_MODE_OPTIONS}
         />
       </div>
 
-      {/* MODULE 1: Preset Recipe One-Click Calculator */}
       {subMode === 'preset' && (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
-            <GlassSelect
-              label="选择居家清洁用途"
-              placeholder="选择一个配方"
-              className="w-full [&_button]:gap-2 [&_button>span]:min-w-0 [&_button>span]:truncate [&_button>span]:text-left"
-              value={selectedRecipe.id}
-              onValueChange={(val) => {
-                if (val) onSelectRecipeId(val)
-              }}
-              options={recipeSelectOptions}
-            />
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-[11px] text-cyan-200">
-                  {selectedRecipe.category}
-                </span>
-                <span className="rounded-full border border-teal-400/25 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-200">
-                  {selectedRecipe.systemType}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <GlassButton
-                  size="sm"
-                  aria-label={isFav ? '取消收藏' : '收藏配方'}
-                  className="w-8 !px-0"
-                  onClick={() => onToggleFavorite(selectedRecipe.id)}
-                >
-                  <HugeiconsIcon icon={isFav ? BookmarkCheck02Icon : Bookmark02Icon} />
-                </GlassButton>
-                <GlassButton size="sm" onClick={onBrowseRecipes}>
-                  50款列表
-                </GlassButton>
-              </div>
-            </div>
-
-            <div className="mt-2.5 space-y-1 text-xs leading-relaxed text-slate-300">
-              <p>
-                <span className="font-medium text-slate-100">针对污渍：</span>
-                {selectedRecipe.targetStains}
-              </p>
-              <p>
-                <span className="font-medium text-slate-100">用法稀释：</span>
-                {selectedRecipe.usage}
-              </p>
-              <p className="text-cyan-200/90">
-                <span className="font-medium text-cyan-100">适用亮点：</span>
-                {selectedRecipe.highlights}
-              </p>
-            </div>
-          </div>
-
-          {/* Target weight / volume input */}
-          <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-100">目标配制总量</span>
-              <GlassTabs<MixInputMode>
-                aria-label="输入单位模式"
-                size="sm"
-                value={inputMode}
-                onValueChange={setInputMode}
-                options={[
-                  { value: 'weight', label: '按重量(g)' },
-                  { value: 'volume', label: '按体积(mL)' },
-                ]}
-              />
-            </div>
-
-            <GlassInput
-              size="md"
-              type="number"
-              min="1"
-              step="1"
-              className="w-full"
-              value={targetStr}
-              onValueChange={setTargetStr}
-              clearLabel="清空容量"
-              start={<HugeiconsIcon icon={DropletIcon} />}
-              end={<span className="text-xs text-white/60">{inputMode === 'weight' ? 'g' : 'mL'}</span>}
-              placeholder="输入配制总量，如 100 或 500"
-            />
-            {targetNum <= 0 && (
-              <p className="mt-1.5 text-xs text-rose-300">请输入大于 0 的目标数量</p>
-            )}
-
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {PRESET_VOLUMES.map((vol) => {
-                const active = Math.abs(targetNum - vol) < 0.01
-                return (
-                  <button
-                    key={vol}
-                    type="button"
-                    onClick={() => setTargetStr(String(vol))}
-                    className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
-                      active
-                        ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
-                        : 'bg-white/8 text-slate-300 hover:bg-white/15'
-                    }`}
-                  >
-                    {vol}
-                    {inputMode === 'weight' ? 'g' : 'mL'}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <MixHeroCard mix={presetMix} />
-
-          <MixBreakdownPanel mix={presetMix} dropWeightGrams={settings.dropWeightGrams} />
-
-          <TenXStockCard
-            mix={presetMix}
-            mmbPct={selectedRecipe.mmbPct}
-            xl70Pct={selectedRecipe.xl70Pct}
-            settings={settings}
-          />
-
-          <MixingGuideCard mix={presetMix} resetKey={`${selectedRecipe.id}-${targetNum}-${inputMode}`} />
-
-          <SafetyAlertsBlock alerts={presetAlerts} />
-
-          <div className="pt-1">
-            <GlassButton
-              size="lg"
-              material="tinted"
-              className="w-full bg-cyan-500 text-slate-950"
-              icon={<HugeiconsIcon icon={Tag01Icon} />}
-              iconPosition="start"
-              onClick={() => onOpenLabelDialog(buildLabelFromPreset())}
-            >
-              生成防误饮瓶身标签
-            </GlassButton>
-          </div>
-        </div>
+        <PresetCalculator
+          selectedRecipe={selectedRecipe}
+          recipeSelectOptions={recipeSelectOptions}
+          onSelectRecipeId={onSelectRecipeId}
+          targetStr={targetStr}
+          onTargetStrChange={setTargetStr}
+          inputMode={inputMode}
+          onInputModeChange={setInputMode}
+          settings={settings}
+          isFav={favorites.includes(selectedRecipe.id)}
+          onToggleFavorite={onToggleFavorite}
+          onBrowseRecipes={onBrowseRecipes}
+          onOpenLabelDialog={onOpenLabelDialog}
+        />
       )}
 
-      {/* MODULE 2: Free DIY 3-Component Calculator */}
       {subMode === 'diy' && (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-100">DIY 配制总规模</span>
-              <GlassTabs<MixInputMode>
-                aria-label="DIY输入单位模式"
-                size="sm"
-                value={diyInputMode}
-                onValueChange={setDiyInputMode}
-                options={[
-                  { value: 'weight', label: '按重量(g)' },
-                  { value: 'volume', label: '按体积(mL)' },
-                ]}
-              />
-            </div>
-
-            <GlassInput
-              size="md"
-              type="number"
-              min="1"
-              step="1"
-              className="w-full"
-              value={diyTargetStr}
-              onValueChange={setDiyTargetStr}
-              clearLabel="清空容量"
-              end={<span className="text-xs text-white/60">{diyInputMode === 'weight' ? 'g' : 'mL'}</span>}
-              placeholder="如 500"
-            />
-
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {PRESET_VOLUMES.map((vol) => {
-                const active = Math.abs(diyTargetNum - vol) < 0.01
-                return (
-                  <button
-                    key={vol}
-                    type="button"
-                    onClick={() => setDiyTargetStr(String(vol))}
-                    className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
-                      active
-                        ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
-                        : 'bg-white/8 text-slate-300 hover:bg-white/15'
-                    }`}
-                  >
-                    {vol}
-                    {diyInputMode === 'weight' ? 'g' : 'mL'}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Sliders & numeric fine tuning */}
-          <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-slate-900/55 p-4">
-            <div>
-              <RangeSlider
-                label="MMB 占比 (%)"
-                value={diyMmbPct}
-                onChange={setDiyMmbPct}
-                min={0}
-                max={100}
-                step={0.5}
-                color="#06b6d4"
-                theme="dark"
-              />
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">手动精确输入 MMB %</span>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.5"
-                  clearable={false}
-                  className="w-28"
-                  value={String(diyMmbPct)}
-                  onValueChange={(v) => {
-                    const n = Number.parseFloat(v)
-                    if (!Number.isNaN(n)) setDiyMmbPct(Math.max(0, Math.min(100, n)))
-                  }}
-                  end={<span className="text-xs text-white/60">%</span>}
-                />
-              </div>
-            </div>
-
-            <div>
-              <RangeSlider
-                label="XL-70 占比 (%)"
-                value={diyXl70Pct}
-                onChange={setDiyXl70Pct}
-                min={0}
-                max={100}
-                step={0.1}
-                color="#14b8a6"
-                theme="dark"
-              />
-              <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">手动精确输入 XL-70 %</span>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  clearable={false}
-                  className="w-28"
-                  value={String(diyXl70Pct)}
-                  onValueChange={(v) => {
-                    const n = Number.parseFloat(v)
-                    if (!Number.isNaN(n)) setDiyXl70Pct(Math.max(0, Math.min(100, n)))
-                  }}
-                  end={<span className="text-xs text-white/60">%</span>}
-                />
-              </div>
-            </div>
-
-            <div
-              className={`rounded-xl border px-3 py-2 text-xs ${
-                diyMmbPct + diyXl70Pct > 100.01
-                  ? 'border-rose-400/40 bg-rose-950/50 text-rose-200'
-                  : 'border-emerald-400/30 bg-emerald-950/40 text-emerald-200'
-              }`}
-            >
-              {diyMmbPct + diyXl70Pct > 100.01
-                ? `⚠ 警告：MMB 与 XL-70 占比之和为 ${(diyMmbPct + diyXl70Pct).toFixed(1)}%，超过 100%，请调低输入值！`
-                : `✓ 配方校验通过（蒸馏水已自动补足 ${(diyMix.waterPct * 100).toFixed(1)}% 至 100%）`}
-            </div>
-          </div>
-
-          <MixHeroCard mix={diyMix} />
-          <MixBreakdownPanel mix={diyMix} dropWeightGrams={settings.dropWeightGrams} />
-
-          <TenXStockCard
-            mix={diyMix}
-            mmbPct={diyMmbPct / 100}
-            xl70Pct={diyXl70Pct / 100}
-            settings={settings}
-          />
-
-          <SafetyAlertsBlock alerts={diyAlerts} />
-
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <GlassButton
-              size="lg"
-              icon={<HugeiconsIcon icon={PlusSignIcon} />}
-              iconPosition="start"
-              disabled={!diyMix.isValid}
-              onClick={() => setSaveDialogOpen(true)}
-            >
-              存为我的配方
-            </GlassButton>
-            <GlassButton
-              size="lg"
-              material="tinted"
-              className="bg-cyan-500 text-slate-950"
-              icon={<HugeiconsIcon icon={Tag01Icon} />}
-              iconPosition="start"
-              disabled={!diyMix.isValid}
-              onClick={() => onOpenLabelDialog(buildLabelFromDiy())}
-            >
-              生成标签
-            </GlassButton>
-          </div>
-
-          <GlassDialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
-            <GlassDialogContent>
-              <GlassDialogTitle>保存为我的配方</GlassDialogTitle>
-              <GlassDialogDescription>
-                当前比例：MMB {diyMmbPct.toFixed(1)}% · XL-70 {diyXl70Pct.toFixed(1)}% · 水{' '}
-                {(diyMix.waterPct * 100).toFixed(1)}%
-              </GlassDialogDescription>
-              <form method="dialog" onSubmit={handleSaveDiySubmit} className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-white/80">配方名称</label>
-                  <GlassInput
-                    size="md"
-                    required
-                    className="w-full"
-                    value={customName}
-                    onValueChange={setCustomName}
-                    placeholder="例如：阳台玻璃门日常去印喷雾"
-                  />
-                </div>
-                <GlassSelect
-                  label="所属生活场景"
-                  className="w-full"
-                  value={customCategory}
-                  onValueChange={(v) => {
-                    if (v) setCustomCategory(v)
-                  }}
-                  options={RECIPE_CATEGORIES.map((c) => ({ value: c, label: c }))}
-                />
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-white/80">针对污渍（可选）</label>
-                  <GlassInput
-                    size="sm"
-                    className="w-full"
-                    value={customStains}
-                    onValueChange={setCustomStains}
-                    placeholder="例如：手印、厨房飞溅油点"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-medium text-white/80">使用方法（可选）</label>
-                  <GlassInput
-                    size="sm"
-                    className="w-full"
-                    value={customUsage}
-                    onValueChange={setCustomUsage}
-                    placeholder="例如：喷抹布擦拭后干布收干"
-                  />
-                </div>
-                <GlassDialogFooter>
-                  <GlassDialogClose>取消</GlassDialogClose>
-                  <GlassDialogClose type="submit" variant="solid">
-                    保存配方
-                  </GlassDialogClose>
-                </GlassDialogFooter>
-              </form>
-            </GlassDialogContent>
-          </GlassDialog>
-        </div>
+        <DiyCalculator
+          settings={settings}
+          onSelectRecipeId={onSelectRecipeId}
+          onSaveCustomRecipe={onSaveCustomRecipe}
+          onOpenLabelDialog={onOpenLabelDialog}
+        />
       )}
 
-      {/* MODULE 3A: Mother Liquor Dilution */}
-      {subMode === 'mother' && (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
-            <p className="text-xs font-semibold text-slate-100">
-              家庭万能母液兑水稀释 (1份母液 + N份水)
-            </p>
-            <p className="mt-1 text-[11px] text-slate-400">
-              默认按 #47 号「6:4 万能无水浓缩母液」设置，母液不长菌不占空间，用时现兑。
-            </p>
+      {subMode === 'mother' && <MotherLiquorCalculator settings={settings} />}
 
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] text-slate-300">母液 MMB 占比 (%)</label>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  clearable={false}
-                  className="w-full"
-                  value={motherMmbStr}
-                  onValueChange={setMotherMmbStr}
-                  end={<span className="text-xs text-white/60">%</span>}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] text-slate-300">母液 XL-70 占比 (%)</label>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  clearable={false}
-                  className="w-full"
-                  value={motherXl70Str}
-                  onValueChange={setMotherXl70Str}
-                  end={<span className="text-xs text-white/60">%</span>}
-                />
-              </div>
-            </div>
-
-            {!motherResult.isMotherValid && (
-              <p className="mt-2 rounded-xl border border-rose-400/35 bg-rose-950/45 px-3 py-1.5 text-xs text-rose-200">
-                ⚠ 母液 MMB + XL-70 占比不能超过 100%
-              </p>
-            )}
-
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] text-slate-300">兑水稀释倍数 N (1:N)</label>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="0"
-                  step="1"
-                  clearable={false}
-                  className="w-full"
-                  value={dilutionNStr}
-                  onValueChange={setDilutionNStr}
-                  start={<span className="text-xs text-white/60">1 :</span>}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] text-slate-300">目标配制瓶容量 (g)</label>
-                <GlassInput
-                  size="sm"
-                  type="number"
-                  min="1"
-                  step="10"
-                  clearable={false}
-                  className="w-full"
-                  value={motherBottleStr}
-                  onValueChange={setMotherBottleStr}
-                  end={<span className="text-xs text-white/60">g</span>}
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {DILUTION_PRESETS.map((p) => (
-                <button
-                  key={p.n}
-                  type="button"
-                  onClick={() => setDilutionNStr(String(p.n))}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                    Math.abs((Number.parseFloat(dilutionNStr) || 0) - p.n) < 0.01
-                      ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
-                      : 'bg-white/8 text-slate-300 hover:bg-white/15'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <GlassCard tint={0.55} blur={6} className="w-full p-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-[11px] text-white/65">需取浓缩母液</p>
-                <p className="mt-0.5 text-xl font-bold tabular-nums text-cyan-200">
-                  {motherResult.motherGramsNeeded.toFixed(2)} g
-                </p>
-                <p className="text-xs tabular-nums text-white/70">
-                  约 {motherResult.motherMlNeeded.toFixed(2)} mL（量杯量取）
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-white/65">需加蒸馏水</p>
-                <p className="mt-0.5 text-xl font-bold tabular-nums text-sky-200">
-                  {motherResult.waterMlNeeded.toFixed(1)} mL
-                </p>
-                <p className="text-xs tabular-nums text-white/70">
-                  单瓶成本 ¥{motherResult.bottleCost.toFixed(2)}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/12 pt-2.5 text-xs">
-              <div>
-                <span className="text-white/60">稀释后 MMB 实际浓度：</span>
-                <span className="font-semibold tabular-nums text-white">
-                  {(motherResult.dilutedMmbPct * 100).toFixed(2)}%
-                </span>
-              </div>
-              <div>
-                <span className="text-white/60">稀释后 XL-70 实际浓度：</span>
-                <span className="font-semibold tabular-nums text-white">
-                  {(motherResult.dilutedXl70Pct * 100).toFixed(2)}%
-                </span>
-              </div>
-            </div>
-          </GlassCard>
-        </div>
-      )}
-
-      {/* MODULE 3B: Reverse Inventory Calculator */}
       {subMode === 'reverse' && (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/55 p-3.5">
-            <p className="mb-2 text-xs font-semibold text-slate-100">
-              手头原料能配几瓶反算（联动选定用途）
-            </p>
-            <GlassSelect
-              label="目标配方"
-              className="w-full [&_button]:gap-2 [&_button>span]:min-w-0 [&_button>span]:truncate [&_button>span]:text-left"
-              value={selectedRecipe.id}
-              onValueChange={(v) => {
-                if (v) onSelectRecipeId(v)
-              }}
-              options={recipeSelectOptions}
-            />
-
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-300">手头已有原料</span>
-              <GlassTabs<'mmb' | 'xl70'>
-                aria-label="手头已有原料"
-                size="sm"
-                value={ownedMaterial}
-                onValueChange={setOwnedMaterial}
-                options={[
-                  { value: 'mmb', label: 'MMB' },
-                  { value: 'xl70', label: 'XL-70' },
-                ]}
-              />
-            </div>
-
-            <div className="mt-3 flex flex-col gap-1.5">
-              <label className="text-xs text-slate-300">
-                手头原料重量 (g) · 单瓶按 {targetNum > 0 ? targetNum : 100}g 计
-              </label>
-              <GlassInput
-                size="md"
-                type="number"
-                min="1"
-                step="10"
-                className="w-full"
-                value={ownedGramsStr}
-                onValueChange={setOwnedGramsStr}
-                end={<span className="text-xs text-white/60">g</span>}
-                placeholder="例如网购一瓶 500g"
-              />
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {INVENTORY_PRESETS.map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setOwnedGramsStr(String(g))}
-                  className={`rounded-full px-3 py-1 text-xs font-medium tabular-nums transition ${
-                    Math.abs((Number.parseFloat(ownedGramsStr) || 0) - g) < 0.01
-                      ? 'bg-cyan-400/25 text-cyan-200 ring-1 ring-cyan-400/50'
-                      : 'bg-white/8 text-slate-300 hover:bg-white/15'
-                  }`}
-                >
-                  {g}g
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <GlassCard tint={0.55} blur={6} className="w-full p-4">
-            {reverseResult.canMake ? (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-[11px] text-white/65">最多可配成品总重</p>
-                    <p className="mt-0.5 text-xl font-bold tabular-nums text-white">
-                      {reverseResult.maxTotalGrams.toLocaleString('en-US', {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })}{' '}
-                      g
-                    </p>
-                    <p className="text-xs text-white/65">
-                      该原料配方占比 {(reverseResult.materialPct * 100).toFixed(1)}%
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-white/65">折合可配瓶数</p>
-                    <p className="mt-0.5 text-xl font-bold tabular-nums text-cyan-200">
-                      {reverseResult.bottlesCount.toLocaleString('en-US', {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })}{' '}
-                      瓶
-                    </p>
-                    <p className="text-xs text-white/65">
-                      按单瓶 {(targetNum > 0 ? targetNum : 100).toFixed(0)}g 折算
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-white/12 pt-3 text-xs">
-                  <div>
-                    <span className="block text-white/60">需配套 {reverseResult.partnerLabel}</span>
-                    <span className="font-semibold tabular-nums text-teal-200">
-                      {reverseResult.partnerGrams.toFixed(2)} g ({reverseResult.partnerMl.toFixed(2)} mL)
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-white/60">需配套蒸馏水</span>
-                    <span className="font-semibold tabular-nums text-sky-200">
-                      {reverseResult.waterMlNeeded.toLocaleString('en-US', {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })}{' '}
-                      mL
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-white/60">全部配完总体积</span>
-                    <span className="font-semibold tabular-nums text-white">
-                      {reverseResult.totalOutputMl.toLocaleString('en-US', {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })}{' '}
-                      mL
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-white/60">全部配完总成本</span>
-                    <span className="font-semibold tabular-nums text-emerald-300">
-                      ¥{reverseResult.totalOutputCost.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-amber-200">当前所选配方中该原料占比为 0%，无法反算。</p>
-            )}
-          </GlassCard>
-        </div>
+        <ReverseInventoryCalculator
+          selectedRecipe={selectedRecipe}
+          recipeSelectOptions={recipeSelectOptions}
+          onSelectRecipeId={onSelectRecipeId}
+          bottleWeight={targetNum}
+          settings={settings}
+        />
       )}
     </div>
   )

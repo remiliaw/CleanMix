@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   BookOpen02Icon,
@@ -12,7 +12,7 @@ import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassBadge } from '@/components/liquid-glass/glass-badge'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { AuroraBackdrop } from '@/components/AuroraBackdrop'
+import { useAuroraBackdropStyles } from '@/components/AuroraBackdrop'
 import { LabelGeneratorDialog } from '@/components/LabelGeneratorDialog'
 import { useCleanMixStore } from '@/hooks/useCleanMixStore'
 import { CalculatorView } from '@/views/CalculatorView'
@@ -30,8 +30,18 @@ const watchNarrow = (cb: () => void) => {
   return () => mql.removeEventListener('change', cb)
 }
 
+const MAIN_TAB_OPTIONS = [
+  { value: 'calc' as const, label: '计算', icon: <HugeiconsIcon icon={Calculator01Icon} /> },
+  { value: 'recipes' as const, label: '配方', icon: <HugeiconsIcon icon={BookOpen02Icon} /> },
+  { value: 'materials' as const, label: '原料', icon: <HugeiconsIcon icon={Settings02Icon} /> },
+  { value: 'tips' as const, label: '贴士', icon: <HugeiconsIcon icon={Shield01Icon} /> },
+]
+
+const HEADER_TAG_ICON = <HugeiconsIcon icon={Tag01Icon} />
+
 export default function App() {
   const store = useCleanMixStore()
+  const { outerStyle, gridStyle } = useAuroraBackdropStyles()
   const [activeTab, setActiveTab] = useState<MainTab>('calc')
   const [calcSubMode, setCalcSubMode] = useState<CalcSubMode>('preset')
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('builtin-1')
@@ -44,12 +54,16 @@ export default function App() {
     () => false,
   )
 
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [activeTab])
+
   const selectedRecipe = useMemo(
     () => store.allRecipes.find((r) => r.id === selectedRecipeId) ?? store.allRecipes[0],
     [store.allRecipes, selectedRecipeId],
   )
 
-  const openQuickLabel = () => {
+  const openQuickLabel = useCallback(() => {
     const mix = calculateMix({
       mmbPct: selectedRecipe.mmbPct,
       xl70Pct: selectedRecipe.xl70Pct,
@@ -71,17 +85,38 @@ export default function App() {
       isHighConc: mix.mmbPct >= 0.25 || mix.xl70Pct >= 0.1 || mix.waterPct === 0,
     })
     setLabelDialogOpen(true)
-  }
+  }, [selectedRecipe, store.trialWeight, store.settings])
 
-  const handleUseRecipeFromLibrary = (id: string) => {
-    setSelectedRecipeId(id)
-    setCalcSubMode('preset')
-    setActiveTab('calc')
-    const found = store.allRecipes.find((r) => r.id === id)
-    if (found) {
-      toast.info('已带入配比计算器', { description: found.name })
-    }
-  }
+  const handleUseRecipeFromLibrary = useCallback(
+    (id: string) => {
+      setSelectedRecipeId(id)
+      setCalcSubMode('preset')
+      setActiveTab('calc')
+      const found = store.allRecipes.find((r) => r.id === id)
+      if (found) {
+        toast.info('已带入配比计算器', { description: found.name })
+      }
+    },
+    [store.allRecipes],
+  )
+
+  const handleOpenLabelDialog = useCallback((data: BottleLabelData) => {
+    setLabelData(data)
+    setLabelDialogOpen(true)
+  }, [])
+
+  const handleBrowseRecipes = useCallback(() => {
+    setActiveTab('recipes')
+  }, [])
+
+  const handleDeleteCustomRecipe = useCallback(
+    (id: string) => {
+      store.deleteCustomRecipe(id)
+      if (selectedRecipeId === id) setSelectedRecipeId('builtin-1')
+      toast.info('已删除自定义配方')
+    },
+    [store, selectedRecipeId],
+  )
 
   const fallbackLabelData: BottleLabelData = useMemo(() => {
     const mix = calculateMix({
@@ -105,12 +140,14 @@ export default function App() {
   }, [selectedRecipe, store.settings])
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden">
-      <AuroraBackdrop />
+    <div className="relative min-h-dvh w-full overflow-x-clip" style={outerStyle}>
       <GlassToaster side="top" align="center" />
 
-      {/* Centered mobile-first portrait frame */}
-      <div className="relative mx-auto flex h-dvh w-full max-w-[460px] flex-col sm:border-x sm:border-white/10 sm:bg-slate-950/20">
+      {/* Centered mobile-first portrait frame (native document scroll for 0-cost Liquid Glass scroll rides) */}
+      <div
+        className="relative mx-auto flex min-h-dvh w-full max-w-[460px] flex-col sm:border-x sm:border-white/10 sm:bg-slate-950/20"
+        style={gridStyle}
+      >
         {/* Top bar */}
         <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -118,7 +155,8 @@ export default function App() {
               <HugeiconsIcon icon={DropletIcon} size={18} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              {/* Isolated offsetParent so GlassBadge snapshots only 2 nodes instead of the entire page */}
+              <div className="relative flex items-center gap-2">
                 <h1 className="truncate text-base font-bold tracking-tight text-white">CleanMix</h1>
                 <GlassBadge>50+</GlassBadge>
               </div>
@@ -132,12 +170,12 @@ export default function App() {
             className="w-10 !px-0"
             onClick={openQuickLabel}
           >
-            <HugeiconsIcon icon={Tag01Icon} />
+            {HEADER_TAG_ICON}
           </GlassButton>
         </header>
 
-        {/* Scrollable main content */}
-        <main className="cleanmix-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-28">
+        {/* Main document-flow content */}
+        <main className="flex-1 px-4 pt-1 pb-28">
           {activeTab === 'calc' && (
             <CalculatorView
               recipes={store.allRecipes}
@@ -149,11 +187,8 @@ export default function App() {
               favorites={store.favorites}
               onToggleFavorite={store.toggleFavorite}
               onSaveCustomRecipe={store.addCustomRecipe}
-              onOpenLabelDialog={(data) => {
-                setLabelData(data)
-                setLabelDialogOpen(true)
-              }}
-              onBrowseRecipes={() => setActiveTab('recipes')}
+              onOpenLabelDialog={handleOpenLabelDialog}
+              onBrowseRecipes={handleBrowseRecipes}
             />
           )}
 
@@ -165,11 +200,7 @@ export default function App() {
               onTrialWeightChange={store.setTrialWeight}
               settings={store.settings}
               onToggleFavorite={store.toggleFavorite}
-              onDeleteCustomRecipe={(id) => {
-                store.deleteCustomRecipe(id)
-                if (selectedRecipeId === id) setSelectedRecipeId('builtin-1')
-                toast.info('已删除自定义配方')
-              }}
+              onDeleteCustomRecipe={handleDeleteCustomRecipe}
               onUseRecipe={handleUseRecipeFromLibrary}
             />
           )}
@@ -186,9 +217,10 @@ export default function App() {
           {activeTab === 'tips' && <TipsView />}
         </main>
 
-        {/* Floating bottom Liquid Glass navigation dock */}
+        {/* Floating bottom Liquid Glass navigation dock (data-glass-skip prevents found.pinned penalties) */}
         <nav
           aria-label="主导航"
+          data-glass-skip=""
           className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#030914] via-[#030914]/75 to-transparent px-3 pt-5 pb-3"
         >
           <div className="pointer-events-auto">
@@ -199,28 +231,7 @@ export default function App() {
               onValueChange={setActiveTab}
               highlightClassName="bg-cyan-400/30 dark:bg-cyan-400/35"
               className="border border-white/15 bg-slate-950/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
-              options={[
-                {
-                  value: 'calc',
-                  label: '计算',
-                  icon: <HugeiconsIcon icon={Calculator01Icon} />,
-                },
-                {
-                  value: 'recipes',
-                  label: '配方',
-                  icon: <HugeiconsIcon icon={BookOpen02Icon} />,
-                },
-                {
-                  value: 'materials',
-                  label: '原料',
-                  icon: <HugeiconsIcon icon={Settings02Icon} />,
-                },
-                {
-                  value: 'tips',
-                  label: '贴士',
-                  icon: <HugeiconsIcon icon={Shield01Icon} />,
-                },
-              ]}
+              options={MAIN_TAB_OPTIONS}
             />
           </div>
         </nav>
