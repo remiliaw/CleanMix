@@ -206,6 +206,7 @@ const CategoryScopedRecipeSelect = memo(function CategoryScopedRecipeSelect({
       <GlassSelect
         label={label}
         placeholder="选择一个配方"
+        tempo="quick"
         className={SELECT_TRUNCATE_CLASS}
         value={selectedRecipe.id}
         onValueChange={(val) => {
@@ -970,6 +971,7 @@ const DiyCalculator = memo(function DiyCalculator({
             </div>
             <GlassSelect
               label="所属生活场景"
+              tempo="quick"
               className={SELECT_TRUNCATE_CLASS}
               value={customCategory}
               onValueChange={(v) => {
