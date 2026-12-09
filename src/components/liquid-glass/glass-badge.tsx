@@ -43,7 +43,8 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
     let hovered = false
     let boxDirty = true
     let box = { left: 0, top: 0, right: 0, bottom: 0 }
-    const snap = { canvas: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
+    let textWidth = 0
+    const snap = { bg: document.createElement('canvas'), small: document.createElement('canvas'), stale: true, at: 0 }
 
     const measure = () => {
       w = host.offsetWidth
@@ -62,6 +63,8 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       ink = st.color
       dot = dotColor ?? st.color
       font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`
+      ctx.font = font
+      textWidth = ctx.measureText(children).width + 12
       snap.stale = true
     }
 
@@ -113,11 +116,11 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
             paint: (back) => {
               const dpr = back.getTransform().a
               back.translate(padX, padTop)
-              // What sits behind the badge, painted at a quarter resolution: a cheap blur.
+              // What sits behind the badge + tint, cached into snap.bg so each animation frame only blits it.
               const now = performance.now()
               const W = back.canvas.width
               const H = back.canvas.height
-              if (snap.stale || now - snap.at > 500) {
+              if (snap.stale || snap.bg.width !== W || snap.bg.height !== H || now - snap.at > 5000) {
                 snap.stale = false
                 snap.at = now
                 const sw = Math.max(1, Math.round(W / 4))
@@ -143,16 +146,26 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                     },
                   })
                 }
+                if (snap.bg.width !== W || snap.bg.height !== H) {
+                  snap.bg.width = W
+                  snap.bg.height = H
+                }
+                const bc = snap.bg.getContext('2d')
+                if (bc) {
+                  bc.setTransform(1, 0, 0, 1, 0, 0)
+                  bc.clearRect(0, 0, W, H)
+                  bc.imageSmoothingQuality = 'high'
+                  bc.drawImage(snap.small, 0, 0, W, H)
+                  bc.globalAlpha = tint
+                  bc.fillStyle = paint
+                  bc.fillRect(0, 0, W, H)
+                  bc.globalAlpha = 1
+                }
               }
               back.save()
               back.setTransform(1, 0, 0, 1, 0, 0)
-              back.imageSmoothingQuality = 'high'
-              back.drawImage(snap.small, 0, 0, W, H)
+              back.drawImage(snap.bg, 0, 0)
               back.restore()
-              back.globalAlpha = tint
-              back.fillStyle = paint
-              back.fillRect(-padX, -padTop, w + 2 * padX, h + padTop + padBottom)
-              back.globalAlpha = 1
               back.font = font
               back.textBaseline = 'middle'
               back.fillStyle = ink
@@ -162,7 +175,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
                 back.fillText(children, w / 2, mid)
                 return
               }
-              const tw = back.measureText(children).width + 12
+              const tw = textWidth || (textWidth = back.measureText(children).width + 12)
               back.textAlign = 'left'
               for (let x = -((offset % 1) * tw) - tw; x < w + tw; x += tw) {
                 back.fillStyle = ink

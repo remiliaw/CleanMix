@@ -1035,7 +1035,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       if (goal && open.x === 0 && !pushed) {
         // Opened without a press (the keyboard): the light starts at the control's centre.
         if (!pressed && !glowHold && glow.x < 0.08) light(undefined, undefined, 1, false, true)
-        for (const p of [...pages, panelPage]) if (p) p.stale = true
+        if (panelPage) panelPage.stale = true
         rec = []
         recT = 0
       }

@@ -968,22 +968,28 @@ vec3 around(vec2 d, float spread) {
   vec4 c = textureLod(uAround, vec2(st.x, 1.0 - st.y), log2(max(spread * uAroundScale, 1.0)));
   return c.rgb + (1.0 - c.a) * uSurface;
 }
-// Frosted glass: the backdrop under a gaussian blur of deviation sigma (design units),
-// gathered from 32 taps on a golden-angle spiral out to 2.5 deviations. Each tap reads a
-// mip about as wide as the gap between taps, so the frost stays smooth while the backdrop moves.
+// Frosted glass: precomputed 12-tap golden-angle spiral out to 2.5 deviations (zero per-pixel cos/sin/exp/sqrt).
+const vec3 FROST_TAPS[12] = vec3[12](
+  vec3(0.184924, 0.475626, 0.239806),
+  vec3(-0.792652, -0.391093, 0.184826),
+  vec3(1.095610, -0.318939, 0.142451),
+  vec3(-0.700971, 1.153931, 0.109791),
+  vec3(-0.297754, -1.501697, 0.084619),
+  vec3(1.364168, 1.001813, 0.065219),
+  vec3(-1.829190, 0.198699, 0.050266),
+  vec3(1.304656, -1.484629, 0.038742),
+  vec3(0.043477, 2.103614, 0.029859),
+  vec3(-1.536126, -1.608799, 0.023013),
+  vec3(2.333309, 0.156268, 0.017737),
+  vec3(-1.911045, 1.528885, 0.013671)
+);
 vec3 frosted(vec2 p, float sigma) {
-  float lod = max(log2(sigma * 0.8 * uUnit) - 0.5, 0.0);
+  float lod = max(log2(sigma * 1.15 * uUnit) - 0.35, 0.0);
   vec3 sum = vec3(0.0);
-  float total = 0.0;
-  for (int i = 0; i < 32; i++) {
-    float f = float(i) + 0.5;
-    float r = sqrt(f / 32.0) * 2.5 * sigma;
-    float a = f * 2.39996323;
-    float w = exp(-0.5 * r * r / (sigma * sigma));
-    sum += backdrop(toUv(p + r * vec2(cos(a), sin(a))), lod) * w;
-    total += w;
+  for (int i = 0; i < 12; i++) {
+    sum += backdrop(toUv(p + FROST_TAPS[i].xy * sigma), lod) * FROST_TAPS[i].z;
   }
-  return sum / total;
+  return sum;
 }
 // The sharp bend: the backdrop at p pushed by bend, its colours split slightly.
 vec3 bent(vec2 p, vec2 bend, float split, float lod) {
@@ -1091,17 +1097,14 @@ vec2 radialBend(vec2 q, float d) {
 // Frost after the bend: every tap is bent on its own, and taps outside the glass are left
 // out (the SVG filter saw nothing beyond the card), so the rim keeps its colour.
 vec3 frostedRadial(vec2 q, float dq, float sigma) {
-  float lod = max(log2(sigma * 0.8 * uUnit) - 0.5, 0.0);
+  float lod = max(log2(sigma * 1.15 * uUnit) - 0.35, 0.0);
   vec3 sum = vec3(0.0);
   float total = 0.0;
-  for (int i = 0; i < 32; i++) {
-    float f = float(i) + 0.5;
-    float r = sqrt(f / 32.0) * 2.5 * sigma;
-    float a = f * 2.39996323;
-    vec2 t = q + r * vec2(cos(a), sin(a));
+  for (int i = 0; i < 12; i++) {
+    vec2 t = q + FROST_TAPS[i].xy * sigma;
     // One shape per tap: it masks the tap and bends it.
     float dt = shape(t);
-    float w = exp(-0.5 * r * r / (sigma * sigma)) * step(dt, 0.0);
+    float w = FROST_TAPS[i].z * step(dt, 0.0);
     sum += backdrop(toUv(uCenter + t + radialBend(t, dt)), lod) * w;
     total += w;
   }
@@ -1506,15 +1509,19 @@ void main() {
   vec2 across = vec2(-dir.y, dir.x) * mirrorShape.z * 0.7;
   bool mirrors = uMirror.x + uMirror.y > 0.0 && into < 1.0;
   float inside = min(uHalf.x, uHalf.y);
-  vec3 seen = vec3(0.0);
-  vec3 under = mirrors ? vec3(0.0) : uSurface;
-  for (int i = 0; i < 3; i++) {
-    float ahead = look * (0.4 + 0.3 * float(i));
-    vec2 at = rimAt + dir * ahead;
-    seen += (around(at, mirrorShape.z) * 0.4 + around(at + across, mirrorShape.z) * 0.3 + around(at - across, mirrorShape.z) * 0.3) * uSeen[i];
-    if (mirrors) {
-      vec2 below = rimAt - dir * min(ahead, inside);
-      under += (around(below, mirrorShape.z) * 0.4 + around(below + across, mirrorShape.z) * 0.3 + around(below - across, mirrorShape.z) * 0.3) * uSeen[i];
+  vec3 seen = uSurface;
+  vec3 under = uSurface;
+  if (uReach > 0.0 && (mirrors || uBounce.y > 0.0)) {
+    seen = vec3(0.0);
+    if (mirrors) under = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+      float ahead = look * (0.4 + 0.3 * float(i));
+      vec2 at = rimAt + dir * ahead;
+      seen += (around(at, mirrorShape.z) * 0.4 + around(at + across, mirrorShape.z) * 0.3 + around(at - across, mirrorShape.z) * 0.3) * uSeen[i];
+      if (mirrors) {
+        vec2 below = rimAt - dir * min(ahead, inside);
+        under += (around(below, mirrorShape.z) * 0.4 + around(below + across, mirrorShape.z) * 0.3 + around(below - across, mirrorShape.z) * 0.3) * uSeen[i];
+      }
     }
   }
   vec3 lies = abs(under - uSurface);
@@ -1586,9 +1593,13 @@ void main() {
 `
 
 function createEngine(): GlassEngine | null {
+  const isIOS =
+    typeof navigator !== 'undefined' &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
   const glCanvas = document.createElement('canvas')
-  const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false })
+  const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
   if (!gl) return null
+  gl.clearColor(0, 0, 0, 0)
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
     if (!s) return null
@@ -2365,7 +2376,7 @@ function createEngine(): GlassEngine | null {
   const SHOWN = { pad: 3, most: 0.85 }
   type Shown = { x: number; y: number; w: number; h: number }
   const shownOf = (m: GlassLens, dpr: number, devW: number, devH: number, melted: number, halo: boolean): Shown | null => {
-    if (melted || halo || m.blob || (m.droplet && m.droplet.r > 0) || m.droplets?.length) return null
+    if (melted || halo || (m.droplet && m.droplet.r > 0) || m.droplets?.length) return null
     const unit = m.unit
     // (Design units, as the shader has them: uHalf, uShadowSoft, uShadowOffset.)
     const hx = Math.max(m.hx / unit, 0.5)
@@ -2381,13 +2392,32 @@ function createEngine(): GlassEngine | null {
       up = hy + Math.max(0, soft - off, 1.5 * soft - 1.6 * off)
       down = hy + Math.max(0, soft + off, 1.5 * soft + 1.6 * off)
     }
-    const k = unit * dpr
     const cx = (m.cx + m.bodyX) / unit
     const cy = m.cy / unit
-    const x0 = Math.max(0, Math.floor((cx - side) * k) - SHOWN.pad)
-    const x1 = Math.min(devW, Math.ceil((cx + side) * k) + SHOWN.pad)
-    const y0 = Math.max(0, Math.floor((cy - up) * k) - SHOWN.pad)
-    const y1 = Math.min(devH, Math.ceil((cy + down) * k) + SHOWN.pad)
+    let minX = cx - side
+    let maxX = cx + side
+    let minY = cy - up
+    let maxY = cy + down
+    if (m.blob) {
+      const bx = (m.cx + m.blob.x) / unit
+      const by = (m.cy + m.blob.y) / unit
+      const bPad = m.blob.k / unit + 4
+      const shadowX = !m.blob.material ? side - hx : 0
+      const shadowUp = !m.blob.material ? up - hy : 0
+      const shadowDown = !m.blob.material ? down - hy : 0
+      const bhx = m.blob.hx / unit + bPad + shadowX
+      const bhyTop = m.blob.hy / unit + bPad + shadowUp
+      const bhyBot = m.blob.hy / unit + bPad + shadowDown
+      minX = Math.min(minX, bx - bhx)
+      maxX = Math.max(maxX, bx + bhx)
+      minY = Math.min(minY, by - bhyTop)
+      maxY = Math.max(maxY, by + bhyBot)
+    }
+    const k = unit * dpr
+    const x0 = Math.max(0, Math.floor(minX * k) - SHOWN.pad)
+    const x1 = Math.min(devW, Math.ceil(maxX * k) + SHOWN.pad)
+    const y0 = Math.max(0, Math.floor(minY * k) - SHOWN.pad)
+    const y1 = Math.min(devH, Math.ceil(maxY * k) + SHOWN.pad)
     if (!(x1 > x0 && y1 > y0)) return null
     return (x1 - x0) * (y1 - y0) < SHOWN.most * devW * devH ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
   }
@@ -2403,7 +2433,9 @@ function createEngine(): GlassEngine | null {
     }
     const box = `${m.left}|${m.top}|${m.width}|${m.height}`
     const boxChanged = box !== on.box
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    // Large surfaces on iOS (DOM text on top stays crisp 3x) run WebGL2 at 1.25x DPR to cut Metal fill & copy bandwidth ~2.56x.
+    const maxDpr = isIOS && m.width * m.height > 45_000 ? 1.25 : 2
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
     const resized = v.canvas.width !== devW || v.canvas.height !== devH
@@ -2487,8 +2519,8 @@ function createEngine(): GlassEngine | null {
       const ah = Math.max(2, Math.ceil((m.height + 2 * reach) * AROUND_SCALE))
       const now = performance.now()
       if (refresh || (f.live && repaint) || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true
-      if (a.due && a.w && busy && !f.live && now - a.at < AROUND_WAIT) {
-        // It waits for all to be still (see AROUND_WAIT): the picture it has is kept meanwhile.
+      if (a.due && a.w && busy && !f.live) {
+        // Defer reflection snapshot until active motion stops.
         a.busy = true
       } else if (a.due && a.w && now - a.at < AROUND_EVERY) {
         if (!a.timer)
@@ -2736,18 +2768,25 @@ function createEngine(): GlassEngine | null {
       gl.uniform4f(frostPassAt, 0, 1, 0, 0)
       frostPassHeld = 0
     }
-    // Only where this frame is anything but empty (see `shownOf`): the rest of the canvas is cleared.
+    // Only where this frame is anything but empty (see `shownOf`): clear & scissor tightly for TBDR GPUs.
     const only = shownOf(m, dpr, devW, devH, count, !!glow?.halo)
+    gl.enable(gl.SCISSOR_TEST)
     if (only) {
-      gl.enable(gl.SCISSOR_TEST)
       gl.scissor(only.x, devH - only.y - only.h, only.w, only.h)
-    }
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-    v.ctx.clearRect(0, 0, devW, devH)
-    if (only) {
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
       gl.disable(gl.SCISSOR_TEST)
+      v.ctx.clearRect(0, 0, devW, devH)
       v.ctx.drawImage(glCanvas, only.x, glCanvas.height - devH + only.y, only.w, only.h, only.x, only.y, only.w, only.h)
-    } else v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
+    } else {
+      gl.scissor(0, 0, devW, devH)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.disable(gl.SCISSOR_TEST)
+      v.ctx.globalCompositeOperation = 'copy'
+      v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
+      v.ctx.globalCompositeOperation = 'source-over'
+    }
     if (postDraw) {
       if (v.drawn) postDraw.push(() => v.drawn?.())
     } else v.drawn?.()
@@ -2813,8 +2852,9 @@ function createEngine(): GlassEngine | null {
     const due: { v: GlassView; refresh: boolean; repaint: boolean }[] = []
     let regroup = meltsChanged
     meltsChanged = false
+    const MAX_STATIC_PER_FRAME = 4
+    let staticCount = 0
     for (const v of views) {
-      if (v.ambient) continue
       const stepped = v.step(dt, still)
       // After the view's own springs: its `grow` is this frame's.
       const pulled = stepPull(v, dt, still)
@@ -2824,42 +2864,26 @@ function createEngine(): GlassEngine | null {
       const flashing = stepFlash(v, dt, still)
       const glowing = lit || flashing
       if (moving || glowing) {
-        running = activeMotion = busy = true
+        running = true
+        if (!v.ambient || pulled || glowing) activeMotion = busy = true
       }
       const melts = melting && v.button === true
       if (melts && v.visible !== shownButtons.has(v)) regroup = true
       if (!v.visible) continue
       const again = v.repaint === true
+      const isHeavyReveal = !moving && !glowing && (v.dirty || again)
+      if (isHeavyReveal && staticCount >= MAX_STATIC_PER_FRAME) {
+        running = true
+        continue
+      }
       if (moving || glowing || v.dirty || again || relight) {
+        if (isHeavyReveal) staticCount++
         const refresh = v.dirty
         v.dirty = false
         v.repaint = false
         // Only the light moved: the layers are as they were, so they are not painted again.
         if (melts) due.push({ v, refresh, repaint: moving || refresh || again })
         else plain.push({ v, refresh, repaint: moving || refresh || again })
-      }
-    }
-    for (const v of views) {
-      if (!v.ambient) continue
-      if (activeMotion) {
-        if (v.visible && !still) running = true
-        continue
-      }
-      const stepped = v.step(dt, still)
-      const pulled = stepPull(v, dt, still)
-      const moving = stepped || pulled
-      const lit = stepLight(v, dt, still)
-      const flashing = stepFlash(v, dt, still)
-      const glowing = lit || flashing
-      if (moving || glowing) running = true
-      if (pulled || glowing) activeMotion = busy = true
-      if (!v.visible) continue
-      const again = v.repaint === true
-      if (moving || glowing || v.dirty || again || relight) {
-        const refresh = v.dirty
-        v.dirty = false
-        v.repaint = false
-        plain.push({ v, refresh, repaint: moving || refresh || again })
       }
     }
     const lensOf = new Map<GlassView, GlassLens | null>()
